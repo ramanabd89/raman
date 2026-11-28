@@ -126,6 +126,12 @@
     const headers = { 'Content-Type': 'application/json', Accept: 'application/json', ...(method !== 'GET' ? csrfHeaders() : {}) };
     const res = await fetch(`${BASE}api${path}`, { method, headers, credentials: 'same-origin', body: opts.body ? JSON.stringify(opts.body) : undefined });
     const data = await res.json().catch(() => ({}));
+    // a tab left open for weeks may hold an expired CSRF cookie: get a fresh one and retry once
+    if (res.status === 403 && data.error === 'csrf_failed' && !opts._retried) {
+      const t = await fetch(`${BASE}api/csrf`, { credentials: 'same-origin' }).then((r) => r.json()).catch(() => null);
+      if (t && t.csrf) S.settings.csrf = t.csrf;
+      return api(path, { ...opts, _retried: true });
+    }
     if (res.status === 401 && S.user && !path.startsWith('/auth/')) { setAuth(null, null); }
     if (!res.ok) { const e = new Error(data.error || 'generic'); e.code = data.error; e.data = data; throw e; }
     return data;
@@ -237,7 +243,7 @@
       <a href="#" data-open-cats>${T('categories')}</a>
       <a href="${U()}orders" data-nav="orders">${T('myOrders')}</a>
       <a href="${U()}repair" data-nav="repair">${T('repairTitle')}</a>
-      <a href="${U()}used" data-nav="used">${T('usedTitle')}</a>
+      ${usedOn() ? `<a href="${U()}used" data-nav="used">${T('usedTitle')}</a>` : ''}
       <a href="${U()}profile" data-nav="profile">${T('profile')}</a>`;
     const fl = document.querySelector('.footer-links');
     if (fl) fl.innerHTML = `<a href="${U()}faq">${T('faq')}</a> · <a href="${U()}support">${T('support')}</a>`;
@@ -275,8 +281,8 @@
           ${item(U('orders'), I.bag, 'p', T('myOrders'), route === 'orders')}
           ${item('#', I.search, 'y', T('search'), false, 'data-open-search')}
           ${item(U('finder'), I.spark, 'p', T('finderTitle'), route === 'finder')}
-          ${item(U('used'), I.swap, 'g', T('usedTitle'), route === 'used')}
-          ${item(U('accessories-finder'), I.shapes, 'b', T('accFinderTitle'), route === 'accessories-finder')}
+          ${usedOn() ? item(U('used'), I.swap, 'g', T('usedTitle'), route === 'used') : ''}
+          ${accOn() ? item(U('accessories-finder'), I.shapes, 'b', T('accFinderTitle'), route === 'accessories-finder') : ''}
           ${S.settings.tradein_enabled === '1' ? item(U('tradein'), I.swap, 'g', T('tiTitle'), route === 'tradein') : ''}
           ${S.settings.repair_enabled === '1' ? item(U('repair'), I.wrench, 'o', T('repairTitle'), route === 'repair' || route === 'repairs') : ''}
           ${item(U('faq'), I.help, 'b', T('faq'), route === 'faq')}
@@ -354,7 +360,7 @@
     if (!r.products.length && !r.categories.length) { box.innerHTML = `<div class="sg-empty">${esc(T('noResultsFor', { x: q }))}</div>`; return; }
     box.innerHTML = `${r.categories.length ? `<div class="sg-cats">${r.categories.map((c) => `<a class="chip" href="${U()}category/${c.id}" data-close-nav data-sg="${esc(c.name)}">${I.list}${esc(L(c, 'name'))}</a>`).join('')}</div>` : ''}
       ${r.products.map((p) => `<a class="sg-item" role="option" href="${U(`product/${pkey(p)}`)}" data-close-nav data-sg="${esc(L(p, 'name'))}">
-        <img src="${img(p.image)}" alt="" loading="lazy" decoding="async" width="48" height="48">
+        <img src="${img(p.thumb || p.image)}" alt="" loading="lazy" decoding="async" width="48" height="48">
         <span class="sg-body"><span class="sg-name">${mark(L(p, 'name'))}</span>
           <span class="sg-meta">${p.model_code ? `<span class="sg-code num ${p.code_match ? 'hit' : ''}" dir="ltr">${p.code_match ? mark(p.model_code) : esc(p.model_code)}</span>` : ''}${p.is_used ? `<span class="sg-used num">${esc(usedBadge(p))}</span>` : ''}
             <span class="sg-stock ${p.stock > 0 ? 'in' : 'out'}">${T(p.stock > 0 ? 'inStock' : 'soldOut')}</span></span></span>
@@ -372,7 +378,7 @@
       <div class="cat-layout">
         <div class="cat-side">${cats.map((c) => `<button data-cat-side="${c.id}" class="${c.id === sel.id ? 'active' : ''}"><div class="img"><img src="${img(c.image)}" alt="" loading="lazy" decoding="async"></div>${esc(L(c, 'name'))}</button>`).join('')}</div>
         <div class="cat-main">
-          <div class="cat-quick"><a href="${U()}used" data-close-nav>${I.swap}${T('usedTitle')}</a><a href="${U()}accessories-finder" data-close-nav>${I.shapes}${T('accFinderTitle')}</a></div>
+          ${usedOn() || accOn() ? `<div class="cat-quick">${usedOn() ? `<a href="${U()}used" data-close-nav>${I.swap}${T('usedTitle')}</a>` : ''}${accOn() ? `<a href="${U()}accessories-finder" data-close-nav>${I.shapes}${T('accFinderTitle')}</a>` : ''}</div>` : ''}
           <a class="sub-item all" href="${U()}category/${sel.id}" data-close-nav>${esc(T('allOf', { x: L(sel, 'name') }))}<span>${I.arrow}</span></a>
           ${sel.children.map((s) => `<a class="sub-item" href="${U()}category/${s.id}" data-close-nav>${esc(L(s, 'name'))}<span class="cnt num">${s.count}</span><span>${I.chev}</span></a>`).join('')}
         </div>
@@ -501,7 +507,7 @@
       <a class="p-card ${out ? 'soldout' : ''}" href="${U(`product/${pkey(p)}`)}">
         <div class="img">
           ${badge ? `<div class="tags-stack start">${badge}</div>` : ''}
-          <img src="${img(p.image)}" alt="${esc(L(p, 'name'))}" loading="lazy" decoding="async">
+          <img src="${img(p.thumb || p.image)}" alt="${esc(L(p, 'name'))}" loading="lazy" decoding="async">
         </div>
         <div class="body">
           ${p.brand ? `<div class="c-brand">${esc(p.brand)}</div>` : ''}
@@ -549,8 +555,8 @@
         </section>` : ''}
         <div class="promo-tiles">
           <a class="promo-tile finder" href="${U()}finder"><span class="pi">${I.spark}</span><b>${T('finderTitle')}</b></a>
-          <a class="promo-tile used" href="${U()}used"><span class="pi">${I.swap}</span><b>${T('usedTitle')}</b></a>
-          <a class="promo-tile acc" href="${U()}accessories-finder"><span class="pi">${I.shapes}</span><b>${myPhone() ? esc(T('accForX', { x: myPhone().model })) : T('accFinderTitle')}</b></a>
+          ${usedOn() ? `<a class="promo-tile used" href="${U()}used"><span class="pi">${I.swap}</span><b>${T('usedTitle')}</b></a>` : ''}
+          ${accOn() ? `<a class="promo-tile acc" href="${U()}accessories-finder"><span class="pi">${I.shapes}</span><b>${myPhone() ? esc(T('accForX', { x: myPhone().model })) : T('accFinderTitle')}</b></a>` : ''}
           ${S.settings.tradein_enabled === '1' ? `<a class="promo-tile swap" href="${U()}tradein"><span class="pi">${I.swap}</span><b>${T('tiTitle')}</b></a>` : ''}
         </div>
 
@@ -568,7 +574,8 @@
     renderSortTabs(() => loadGrid({}));
     renderSeen();
     startRepairAd();
-    const [banners, flash] = await Promise.all([api('/banners').catch(() => []), api('/products?flash=1&limit=12').catch(() => [])]);
+    const bootBanners = S.bootBanners; S.bootBanners = null; // first visit: banners came with the page
+    const [banners, flash] = await Promise.all([bootBanners ? Promise.resolve(bootBanners) : api('/banners').catch(() => []), api('/products?flash=1&limit=12').catch(() => [])]);
     renderSlider(banners);
     renderFlash(flash);
     loadGrid({});
@@ -782,6 +789,8 @@
   }
 
   // ---------------- accessories for my phone ----------------
+  const usedOn = () => S.settings.used_enabled !== '0';
+  const accOn = () => S.settings.accessories_enabled !== '0';
   const myPhone = () => { const m = store.get('my_phone', null); return m && m.model ? m : null; };
   const ACC_TYPES = { case: 'accCase', glass: 'accGlass', lens: 'accLens', charger: 'accCharger', cable: 'accCable', powerbank: 'accPowerbank', magsafe: 'accMagsafe', audio: 'accAudio', other: 'accOther' };
   async function viewAccFinder() {
@@ -1137,6 +1146,8 @@
       const q = await api('/cart/quote', { method: 'POST', body: { items: S.cart.map((i) => ({ id: i.id, variant_id: i.variant_id, qty: i.qty })) } });
       S.bundleOff = q.bundle_discount || 0;
       let removed = false;
+      const needOpt = q.items.filter((it) => it.choose_variant);
+      if (needOpt.length) toast(T('chooseVariantNotice', { x: L(needOpt[0], 'name') }));
       S.cart = S.cart.map((i, idx) => {
         const it = q.items[idx];
         if (!it || !it.available || it.stock <= 0) { removed = true; return null; }
@@ -1497,7 +1508,9 @@
     try { me = await api('/me'); } catch { go(U('login?next=profile')); return; }
     const u = me.user; const st = me.stats;
     S.user = u; store.set('user', u);
-    const reward = `${fmt(S.settings.referral_reward)} ${T('currency')}`;
+    const R = { type: S.settings.referral_reward_type === 'percent' ? 'percent' : 'fixed', value: Number(S.settings.referral_reward_value || 0),
+      bonus: Number(S.settings.referral_invitee_bonus || 0), min: Number(S.settings.referral_min_order || 0), on: S.settings.referral_enabled !== '0' };
+    const reward = R.type === 'percent' ? `${R.value}%` : `${fmt(R.value)} ${T('currency')}`;
     const shareText = T('shareMsg', { s: S.settings.store_name || '', c: u.referral_code }) + ` ${location.origin}${U('register')}?ref=${u.referral_code}`;
     const statuses = [['pending', I.clock, 'gray'], ['preparing', I.box, 'o'], ['shipping', I.truck, 'b'], ['delivered', I.check, 'g'], ['cancelled', I.xCircle, 'r']];
     const initials = (u.name || '?').slice(0, 2).toUpperCase();
@@ -1511,33 +1524,75 @@
           <a class="card stat" href="${U()}orders"><span class="mi o">${I.box}</span><div><div class="lbl">${T('myOrders')}</div><div class="val num">${st.orders}</div></div></a>
           <div class="card stat"><span class="mi g">${I.money}</span><div><div class="lbl">${T('totalSpent')}</div><div class="val">${money(st.total_spent)}</div></div></div>
         </div>
-        ${u.wallet > 0 ? `<div class="wallet"><span class="mi">${I.wallet}</span><div><div class="lbl">${T('walletBalance')}</div><div class="val">${money(u.wallet)}</div></div></div>`
-          : `<a class="wallet" href="#invite" id="inviteNudge" style="background:var(--grad)"><span class="mi" style="color:#fff">${I.gift}</span><div><div class="val" style="font-size:18px">${esc(T('inviteHint', { x: reward }))}</div></div></a>`}
-        <div class="invite" id="invite">
-          <div class="top"><span class="mi">${I.gift}</span><div><h4>${T('inviteTitle')}</h4><p>${esc(T('inviteSub', { x: reward }))}</p>
-            <p style="margin-top:6px"><b class="num">${st.invited}</b> ${T('invited')}</p></div></div>
+        ${R.on && !u.wallet ? `<a class="wallet" href="#invite" id="inviteNudge" style="background:var(--grad)"><span class="mi" style="color:#fff">${I.gift}</span><div><div class="val" style="font-size:18px">${esc(T('inviteHint', { x: reward }))}</div></div></a>` : ''}
+        <section class="card wallet-card"><div class="wc-head"><span class="mi g">${I.wallet}</span><div><div class="lbl">${T('walletBalance')}</div><div class="val">${money(u.wallet)}</div></div>
+          <button class="btn btn-soft sm" id="walletHist" aria-expanded="false">${T('walletHistory')}</button></div><div id="walletList" hidden></div></section>
+        ${R.on ? `<div class="invite" id="invite">
+          <div class="top"><span class="mi">${I.gift}</span><div><h4>${T('inviteTitle')}</h4>
+            <p>${esc(T(R.type === 'percent' ? 'inviteRulePct' : 'inviteRuleFixed', { x: reward }))}${R.min ? ' ' + esc(T('inviteRuleMin', { x: `${fmt(R.min)} ${T('currency')}` })) : ''}${R.bonus ? ' ' + esc(T('inviteRuleBonus', { x: `${fmt(R.bonus)} ${T('currency')}` })) : ''}</p>
+            <div class="ref-stats" id="refStats"><span><b class="num">${st.invited}</b>${T('invited')}</span></div></div></div>
           <div class="code-row">
             <div class="code-box"><b>${esc(u.referral_code)}</b><button id="copyCode" aria-label="copy">${I.copy}</button></div>
-            <a class="sq-btn wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(shareText)}">${I.whatsapp}</a>
+            <a class="sq-btn wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(shareText)}" aria-label="WhatsApp">${I.whatsapp}</a>
           </div>
-        </div>
+        </div>` : ''}
         <div class="card status-card">
           <div class="hd"><h4>${T('myOrders')}</h4><a class="pill" href="${U()}orders">${T('viewAll')}</a></div>
           <div class="status-grid">${statuses.map(([k, ic, c]) => `<a href="${U()}orders/${k}"><span class="mi ${c}">${ic}</span>${st.by_status[k] ? `<span class="n num">${st.by_status[k]}</span>` : ''}${T(`st_${k}`)}</a>`).join('')}</div>
         </div>
         <div class="card menu-list">
-          <a class="menu-item" href="#invite"><span class="mi y">${I.gift}</span>${T('invite')}<span class="chev">${I.chev}</span></a>
-          ${S.settings.repair_enabled === '1' ? `<a class="menu-item" href="${U()}repairs"><span class="mi o">${I.wrench}</span>${T('myRepairs')}<span class="chev">${I.chev}</span></a>` : ''}
+          ${R.on ? `<a class="menu-item" href="#invite"><span class="mi y">${I.gift}</span>${T('invite')}<span class="chev">${I.chev}</span></a>` : ''}
+          ${S.settings.repair_enabled === '1' ? `<a class="menu-item" href="${U()}repairs"><span class="mi o">${I.wrench}</span>${T('myRepairs')}<span class="pill unread hidden" id="repUnread">${T('newReply')}</span><span class="chev">${I.chev}</span></a>` : ''}
           <a class="menu-item" href="${U()}wishlist"><span class="mi p">${I.heart}</span>${T('wishlist')}${S.wish.length ? `<span class="pill num">${S.wish.length}</span>` : ''}<span class="chev">${I.chev}</span></a>
           <a class="menu-item" href="${U()}addresses"><span class="mi o">${I.map}</span>${T('addresses')}<span class="chev">${I.chev}</span></a>
           <a class="menu-item" href="${U()}edit-profile"><span class="mi g">${I.shield}</span>${T('editProfile')}<span class="chev">${I.chev}</span></a>
           <a class="menu-item" href="${U()}support"><span class="mi b">${I.headset}</span>${T('support')}<span class="chev">${I.chev}</span></a>
           ${u.role !== 'customer' ? `<a class="menu-item" href="${esc(S.adminPath || '/admin')}"><span class="mi r">${I.admin}</span>${T('adminPanel')}<span class="chev">${I.chev}</span></a>` : ''}
         </div>
+        <section class="card security-card"><h4>${I.shield}${T('securityTitle')}</h4>
+          <div id="devList" class="dev-list"></div>
+          <div class="sec-actions"><button class="btn btn-soft" id="logoutAll">${T('logoutAll')}</button><button class="btn btn-soft" id="tfaBtn">${T(u.totp_enabled ? 'tfaOn' : 'tfaSetup')}</button></div>
+          <div id="tfaBox"></div></section>
         <button class="btn btn-danger btn-block" data-logout>${I.logout}${T('logout')}</button>
       </div>`;
-    $('#copyCode').onclick = () => { navigator.clipboard?.writeText(u.referral_code).then(() => toast(T('copied'))).catch(() => {}); };
-    app.querySelectorAll('a[href="#invite"]').forEach((a) => a.onclick = (e) => { e.preventDefault(); $('#invite').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+    const TX = { cashback: 'txCashback', cashback_reversal: 'txCashbackRev', referral: 'txReferral', referral_bonus: 'txReferralBonus', referral_reversal: 'txReferralRev', spend: 'txSpend', refund: 'txRefund', admin: 'txAdmin' };
+    $('#walletHist').onclick = async (e) => {
+      const box = $('#walletList'); const open = box.hidden;
+      box.hidden = !open; e.currentTarget.setAttribute('aria-expanded', String(open));
+      if (!open || box.dataset.loaded) return;
+      const r = await api('/me/wallet').catch(() => null); box.dataset.loaded = '1';
+      box.innerHTML = r && r.items.length ? `<ul class="tx-list">${r.items.map((t) => `<li><span>${esc(T(TX[t.type] || 'txAdmin'))}${t.order_id ? ` <small class="num">#${t.order_id}</small>` : ''}<small class="num">${esc(dateFmt(t.created_at))}</small></span>
+        <b class="num ${t.amount > 0 ? 'plus' : 'minus'}">${t.amount > 0 ? '+' : '−'}${fmt(Math.abs(t.amount))}</b></li>`).join('')}</ul>` : `<p class="muted">${T('walletEmpty')}</p>`;
+    };
+    if (R.on) api('/me/referrals').then((r) => { const el = $('#refStats'); if (el) el.innerHTML = [['invited', 'invited'], ['pending', 'refPending'], ['credited', 'refCredited']].map(([k, l]) => `<span><b class="num">${r.stats[k]}</b>${T(l)}</span>`).join('') + (r.stats.earned ? `<span><b class="num">${fmt(r.stats.earned)}</b>${T('currency')}</span>` : ''); }).catch(() => {});
+    if (S.settings.repair_enabled === '1') api('/repairs').then((list) => { const n = list.filter((x) => x.unread_reply).length; const el = $('#repUnread'); if (el && n) { el.classList.remove('hidden'); el.textContent = `${T('newReply')} · ${n}`; } }).catch(() => {});
+    const drawDevices = async () => {
+      const list = await api('/me/sessions').catch(() => []);
+      const dev = (ua) => { ua = String(ua || ''); return /iphone|ipad/i.test(ua) ? 'iPhone' : /android/i.test(ua) ? 'Android' : /windows/i.test(ua) ? 'Windows' : /mac/i.test(ua) ? 'Mac' : T('device'); };
+      $('#devList').innerHTML = list.map((d) => `<div class="dev"><b>${esc(dev(d.user_agent))}</b>${d.current ? `<span class="pill">${T('thisDevice')}</span>` : ''}<small class="num">${esc(dateFmt(d.last_seen_at || d.created_at))}</small></div>`).join('');
+    };
+    drawDevices();
+    $('#logoutAll').onclick = async () => {
+      if (!confirm(T('logoutAllConfirm'))) return;
+      try { const r = await api('/me/logout-all', { method: 'POST' }); toast(T('logoutAllDone', { x: r.revoked })); drawDevices(); } catch (err) { toast(errMsg(err)); }
+    };
+    $('#tfaBtn').onclick = async () => {
+      const box = $('#tfaBox');
+      if (u.totp_enabled) {
+        box.innerHTML = `<form id="tfaOff" class="tfa-form"><input class="input" type="password" name="password" placeholder="${esc(T('password'))}" required autocomplete="current-password"><input class="input num otp-input" name="code" inputmode="numeric" maxlength="6" placeholder="••••••" required><button class="btn btn-danger">${T('tfaDisable')}</button></form>`;
+        $('#tfaOff').onsubmit = async (e) => { e.preventDefault(); try { await api('/me/2fa/disable', { method: 'POST', body: Object.fromEntries(new FormData(e.target)) }); toast(T('saved')); viewProfile(); } catch (err) { toast(errMsg(err)); } };
+        return;
+      }
+      try {
+        const r = await api('/me/2fa/setup', { method: 'POST' });
+        box.innerHTML = `<p class="muted">${T('tfaHelp')}</p><div id="tfaQr" class="tfa-qr"></div><a class="btn btn-soft sm" href="${esc(r.otpauth)}">${T('tfaOpenApp')}</a><code class="num tfa-secret" dir="ltr">${esc(r.secret.replace(/(.{4})/g, '$1 ').trim())}</code>
+          <form id="tfaOn" class="tfa-form"><input class="input num otp-input" name="code" inputmode="numeric" maxlength="6" placeholder="••••••" required><button class="btn btn-primary">${T('tfaEnable')}</button></form>`;
+        drawQr($('#tfaQr'), r.otpauth);
+        $('#tfaOn').onsubmit = async (e) => { e.preventDefault(); try { await api('/me/2fa/enable', { method: 'POST', body: { code: e.target.code.value } }); toast(T('saved')); viewProfile(); } catch (err) { toast(errMsg(err)); } };
+      } catch (err) { toast(errMsg(err)); }
+    };
+    if ($('#copyCode')) $('#copyCode').onclick = () => { navigator.clipboard?.writeText(u.referral_code).then(() => toast(T('copied'))).catch(() => {}); };
+    app.querySelectorAll('a[href="#invite"]').forEach((a) => a.onclick = (e) => { e.preventDefault(); if ($('#invite')) $('#invite').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
   }
 
   async function viewOrders(status) {
@@ -1590,9 +1645,22 @@
           <div class="sum-row total"><span>${T('total')}</span>${money(o.total)}</div>
           <div class="sum-row"><span>${T('payment')}</span><b>${T('cod')}</b></div>
           ${o.status === 'pending' ? `<button class="btn btn-danger btn-block" id="cancelBtn" style="margin-top:10px">${T('cancelOrder')}</button>` : ''}
+          <div class="order-actions"><button class="btn btn-soft" id="reorderBtn">${I.basket}${T('reorder')}</button><button class="btn btn-soft" id="printOrder">${T('printReceipt')}</button></div>
         </div>
       </div>`;
     if (o.status === 'delivered' && S.settings.reviews_enabled !== '0') drawRateBox(o);
+    $('#printOrder').onclick = () => window.print();
+    $('#reorderBtn').onclick = async () => {
+      // same products again, at today's prices and stock (the server prices everything)
+      const q = await api('/cart/quote', { method: 'POST', body: { items: o.items.filter((i) => i.product_id).map((i) => ({ id: i.product_id, variant_id: i.variant_id, qty: i.qty })) } }).catch(() => null);
+      if (!q) { toast(T('err_generic')); return; }
+      let added = 0;
+      for (const it of q.items) if (it.available && it.stock > 0 && pushCart({ id: it.id, name_ku: it.name_ku, name_ar: it.name_ar, name_en: it.name_en, price: it.price, image: it.image, stock: it.stock, attrs: it.is_phone ? { os: 1 } : {} },
+        Math.min(it.qty, it.stock), it.variant_id ? { id: it.variant_id, label: it.variant_label, price: it.price, stock: it.stock } : null)) added++;
+      saveCart();
+      toast(added ? T('reorderDone', { x: added }) : T('outOfStockMsg'));
+      if (added) go('cart');
+    };
     const cb = $('#cancelBtn');
     if (cb) cb.onclick = async () => {
       if (!confirm(T('confirmCancel'))) return;
@@ -2166,8 +2234,8 @@
       case 'warranty': return viewWarranty(p1);
       case 'compare': return viewCompare(qs.get('ids'));
       case 'wishlist': return viewWishlist();
-      case 'used': return viewUsed();
-      case 'accessories-finder': return viewAccFinder();
+      case 'used': return usedOn() ? viewUsed() : viewHome();
+      case 'accessories-finder': return accOn() ? viewAccFinder() : viewHome();
       default: return viewHome();
     }
   }
@@ -2206,8 +2274,16 @@
     if (location.hash.startsWith('#/')) history.replaceState(null, '', U(location.hash.slice(2)));
     captureSource();
     $('#year').textContent = new Date().getFullYear();
+    // fonts load without blocking the first paint (the stylesheet starts as media="print")
+    document.querySelectorAll('link[data-async-font]').forEach((l) => { l.media = 'all'; });
     applyLang();
-    const [settings, cats] = await Promise.all([api('/settings').catch(() => ({})), api('/categories').catch(() => [])]);
+    // the page carries settings, categories and banners (#rp-boot): no extra requests before the first screen
+    let boot = null;
+    try { const el = document.getElementById('rp-boot'); boot = el ? JSON.parse(el.textContent) : null; } catch { boot = null; }
+    const [settings, cats] = boot && boot.settings ? [boot.settings, boot.categories || []]
+      : await Promise.all([api('/settings').catch(() => ({})), api('/categories').catch(() => [])]);
+    if (boot && boot.csrf) settings.csrf = boot.csrf;
+    S.bootBanners = boot ? boot.banners : null;
     S.settings = settings; S.categories = cats;
     const name = settings.store_name || 'Store';
     document.title = name;

@@ -7,7 +7,7 @@ $img = $p['thumb'] ?? \App\Services\ImageUploadService::thumb($p['image'] ?? nul
 $src = preg_match('#^https?://#', (string)$img) ? $img : path((string)($img ?: 'img/placeholder.svg'));
 ?>
 <a class="p-card ssr-card" href="<?= e(path(Lang::current() . '/product/' . Product::urlKey($p))) ?>">
-  <div class="img"><?php if (!empty($p['is_used'])): ?><span class="used-badge"><?= e(used_badge($p)) ?></span><?php endif; ?><img src="<?= e($src) ?>" alt="<?= e(SeoService::L($p, 'name')) ?>" loading="lazy" decoding="async" width="300" height="300"></div>
+  <div class="img"><?php if (!empty($p['is_used'])): ?><div class="tags-stack start"><span class="tag used used-badge"><?= e(used_badge($p)) ?></span></div><?php endif; ?><img src="<?= e($src) ?>" alt="<?= e(SeoService::L($p, 'name')) ?>" loading="lazy" decoding="async" width="300" height="300"></div>
   <div class="body">
     <?php if (!empty($p['brand'])): ?><div class="c-brand"><?= e($p['brand']) ?></div><?php endif; ?>
     <div class="nm"><?= e(SeoService::L($p, 'name')) ?></div>

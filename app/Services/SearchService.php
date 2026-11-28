@@ -184,7 +184,7 @@ final class SearchService
         foreach (array_slice($rows, 0, 8, true) as $r) {
             $o = Product::slim($r);
             $products[] = ['id' => $o['id'], 'slug' => $o['slug'], 'name_ku' => $o['name_ku'], 'name_ar' => $o['name_ar'], 'name_en' => $o['name_en'], 'name' => self::L($o),
-                'brand' => $o['brand'], 'model_code' => $o['model_code'], 'price' => $o['price'], 'old_price' => $o['old_price'], 'image' => $o['image'], 'stock' => $o['stock'],
+                'brand' => $o['brand'], 'model_code' => $o['model_code'], 'price' => $o['price'], 'old_price' => $o['old_price'], 'image' => $o['image'], 'thumb' => $o['thumb'], 'stock' => $o['stock'],
                 'is_used' => $o['is_used'], 'condition_grade' => $o['condition_grade'], 'battery_health' => $o['battery_health'], 'has_variants' => $o['has_variants'], 'code_match' => isset($codeHit[$o['id']])];
         }
         $cats = [];

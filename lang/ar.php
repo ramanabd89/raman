@@ -198,4 +198,9 @@ return [
     'used.warranty' => 'ضمان المحل', 'used.warranty_days' => '{n} يوم', 'used.no_warranty' => 'بدون ضمان',
     'used.grade_aplus' => 'ممتاز — مثل الجديد', 'used.grade_a' => 'نظيف — آثار استخدام بسيطة جداً', 'used.grade_b' => 'جيد — خدوش خفيفة واضحة', 'used.grade_c' => 'مقبول — آثار استخدام واضحة، يشتغل تمام',
     'install.csrf' => 'انتهت صلاحية النموذج، حدّث الصفحة وحاول مرة ثانية.',
+    'err.coupon_first_order' => 'هذا الكوبون لأول طلب فقط',
+    'err.coupon_not_applicable' => 'هذا الكوبون ما يشمل هالمنتجات',
+    'err.too_many_addresses' => 'وصلت للحد الأقصى من العناوين',
+    'err.image_too_big' => 'الصورة كبيرة جداً (أقصى حد 6000 بكسل)',
+    'err.imei_in_use' => 'هذا الـIMEI مسجل على طلب ثاني',
 ];

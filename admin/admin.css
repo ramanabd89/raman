@@ -55,7 +55,7 @@ select.input.sm { height: 38px; padding: 0 10px; border-radius: 10px; font-size:
 .gallery-list { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .gallery-list span { position: relative; }
 .gallery-list img { width: 60px; height: 60px; border-radius: 10px; object-fit: cover; }
-.gallery-list button { position: absolute; top: -6px; left: -6px; width: 22px; height: 22px; border-radius: 50%; background: var(--red); color: #fff; font-size: 13px; line-height: 1; }
+.gallery-list button { position: absolute; top: -6px; inset-inline-end: -6px; width: 22px; height: 22px; border-radius: 50%; background: var(--red); color: #fff; font-size: 13px; line-height: 1; }
 .order-items { font-size: 13px; color: var(--ink-2); }
 .tabs-lang { display: flex; gap: 6px; margin-bottom: 10px; }
 .tabs-lang button { padding: 6px 14px; border-radius: 10px; background: #EEF0F4; font-weight: 700; font-size: 13px; }
@@ -130,3 +130,7 @@ html[dir="ltr"] .adm-side { border-left: 0; }
 .tag-input { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 .tag-input .tg { display: inline-flex; align-items: center; gap: 4px; background: var(--blue-soft, #EAF0FE); color: var(--blue, #4C7CF0); border-radius: 999px; padding: 3px 4px 3px 10px; font-size: 13px; font-weight: 600; }
 .tag-input .tg button { width: 20px; height: 20px; border-radius: 50%; border: 0; background: rgba(0,0,0,.08); cursor: pointer; line-height: 1; }
+
+/* paging */
+.pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 14px 0; }
+.pager .sm-btn[disabled] { opacity: .4; cursor: default; }

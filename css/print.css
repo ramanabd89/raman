@@ -1,6 +1,6 @@
 /* printable invoice / repair ticket / warranty certificate — A4 and 80mm thermal */
 *{box-sizing:border-box}
-body{font-family:Vazirmatn,system-ui,Tahoma,sans-serif;color:#111;margin:0;background:#f3f4f6}
+body{font-family:Vazirmatn,'Noto Sans Arabic','Segoe UI',Tahoma,'Arial Unicode MS',sans-serif;color:#111;margin:0;background:#f3f4f6}
 .num{font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}
 .toolbar{display:flex;gap:8px;justify-content:center;padding:12px;flex-wrap:wrap}
 .pbtn{padding:10px 18px;border-radius:10px;border:1px solid #d1d5db;background:#fff;font:inherit;font-weight:700;cursor:pointer;color:#111;text-decoration:none}
@@ -33,8 +33,13 @@ table{width:100%;border-collapse:collapse}
 .cert h1{margin:8px 0}.cert .dev{font-size:1.1em}
 .valid{font-weight:800;font-size:1.2em;padding:8px 16px;border-radius:999px;display:inline-block}
 .valid.ok{background:#E7F7EE;color:#14632F}.valid.no{background:#FDECEC;color:#B42318}
+/* page margins: A4 keeps 8 mm; an 80 mm thermal roll keeps its full width (2 mm, padding is inside the sheet) */
+@page{margin:2mm}
+@page a4{size:A4;margin:8mm}
+@page thermal{size:80mm auto;margin:0 2mm}
 @media print{
   body{background:#fff}.no-print{display:none!important}.sheet{margin:0;box-shadow:none}
-  .print-thermal .sheet{width:80mm}
-  @page{margin:8mm}
+  .print-a4 .sheet{page:a4;width:auto;min-height:0;padding:0}
+  .print-thermal .sheet{page:thermal;width:76mm;padding:2mm 1mm;font-size:11.5px}
+  .print-thermal .items td,.print-thermal .items th{word-break:break-word}
 }

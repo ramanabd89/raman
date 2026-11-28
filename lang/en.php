@@ -194,4 +194,9 @@ return [
     'used.warranty' => 'Shop warranty', 'used.warranty_days' => '{n} days', 'used.no_warranty' => 'No warranty',
     'used.grade_aplus' => 'Mint — looks new', 'used.grade_a' => 'Clean — tiny signs of use', 'used.grade_b' => 'Good — visible light scratches', 'used.grade_c' => 'Fair — clear wear, works perfectly',
     'install.csrf' => 'The form expired — reload the page and try again.',
+    'err.coupon_first_order' => 'This coupon is for a first order only',
+    'err.coupon_not_applicable' => 'This coupon doesn\'t cover these products',
+    'err.too_many_addresses' => 'You reached the maximum number of addresses',
+    'err.image_too_big' => 'The image is too large (max 6000 px)',
+    'err.imei_in_use' => 'This IMEI is already on another order',
 ];
