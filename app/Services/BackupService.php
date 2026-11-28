@@ -75,12 +75,12 @@ final class BackupService
     {
         $dir = self::dir();
         $file = "$dir/store-" . baghdad_today() . '.sql';
-        if (is_file($file)) return null;
+        if (is_file($file) && self::verify($file)['ok']) return null;   // today's copy exists and is complete
         if (!is_dir($dir)) mkdir($dir, 0750, true);
         $lock = fopen("$dir/.lock", 'c');
         if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) return null;
         try {
-            if (!is_file($file)) self::dump($file);
+            if (!is_file($file) || !self::verify($file)['ok']) self::dump($file);
             $keep = max(1, Setting::int('backup_keep_days', 14));
             $files = glob("$dir/store-*.sql") ?: []; sort($files);
             foreach (array_slice($files, 0, max(0, count($files) - $keep)) as $f) @unlink($f);

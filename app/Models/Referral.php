@@ -46,7 +46,7 @@ final class Referral extends Model
         if (!$inviter || !$invitee) return;
         $reason = null;
         if (norm_phone($inviter['phone']) === norm_phone($invitee['phone']) || norm_phone($o['phone']) === norm_phone($inviter['phone'])) $reason = 'same_phone';
-        elseif (self::sameNet($inviter['signup_ip'], $invitee['signup_ip']) && abs(strtotime($inviter['created_at']) - strtotime($invitee['created_at'])) < 30 * 86400) $reason = 'same_network';
+        elseif (Setting::get('referral_block_same_network', '1') !== '0' && self::sameNet($inviter['signup_ip'], $invitee['signup_ip']) && abs(strtotime($inviter['created_at']) - strtotime($invitee['created_at'])) < 30 * 86400) $reason = 'same_network';
         elseif (self::one("SELECT 1 FROM orders WHERE user_id = ? AND phone = ? AND status != 'cancelled'", [$inviter['id'], norm_phone($o['phone'])])) $reason = 'same_phone';
         if ($reason) {
             self::run("UPDATE referrals SET status = 'suppressed', reason = ?, order_id = ?, updated_at = UTC_TIMESTAMP() WHERE id = ?", [$reason, $o['id'], $r['id']]);

@@ -694,6 +694,7 @@
       ${F('referral_reward_value', 'قيمة مكافأة الداعي (د.ع أو %)', 'number', 'min="0"')}
       ${F('referral_invitee_bonus', 'هدية المدعو بعد أول طلب (د.ع) — 0 للإيقاف', 'number', 'min="0"')}
       ${F('referral_min_order', 'أقل مبلغ مدفوع نقداً حتى تنحسب الدعوة (د.ع)', 'number', 'min="0"')}
+      <div class="field"><label>منع المكافأة إذا الداعي والمدعو سجّلوا من نفس الشبكة</label><select class="input" name="referral_block_same_network"><option value="1" ${s.referral_block_same_network !== '0' ? 'selected' : ''}>نعم (أكثر أماناً)</option><option value="0" ${s.referral_block_same_network === '0' ? 'selected' : ''}>لا (شبكات 4G مشتركة)</option></select></div>
 
       <div class="field full set-sec"><h3>📏 الحدود والقواعد</h3></div>
       ${[['max_cart_items', 'أقصى عدد منتجات بالسلة'], ['max_item_qty', 'أقصى كمية لكل منتج'], ['max_addresses', 'أقصى عدد عناوين لكل زبون'],

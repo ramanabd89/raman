@@ -25,7 +25,7 @@ final class Setting extends Model
         'seo_title_ku', 'seo_title_ar', 'seo_title_en', 'seo_description_ku', 'seo_description_ar', 'seo_description_en',
         'store_city', 'store_lat', 'store_lng',
         'backup_keep_days', 'tradein_round_step', 'tradein_max_deduction', 'tradein_resale_markup_pct', 'used_default_warranty_days', 'bundle_fallback_max_price',
-        'cron_secret_key', 'search_synonyms', 'rl_otp_ip', 'rl_otp_phone', 'rl_auth_fail', 'rl_suggest_min', 'rl_warranty', 'cache_max_files', 'repair_pickup_radius_km'];
+        'cron_secret_key', 'search_synonyms', 'referral_block_same_network', 'rl_otp_ip', 'rl_otp_phone', 'rl_auth_fail', 'rl_suggest_min', 'rl_warranty', 'cache_max_files', 'repair_pickup_radius_km'];
 
     /** Shown masked in the admin; a masked value sent back means "unchanged". */
     public const SECRETS = ['otpiq_api_key', 'telegram_bot_token'];

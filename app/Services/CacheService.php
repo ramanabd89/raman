@@ -61,8 +61,14 @@ final class CacheService
     }
 
     /** Drops expired files, then the oldest ones while there are more than MAX_FILES (keeps 90% after a sweep). */
-    public static function prune(): int
+    public static function maxFiles(): int
     {
+        try { return max(50, min(5000, \App\Models\Setting::int('cache_max_files', self::MAX_FILES))); } catch (\Throwable) { return self::MAX_FILES; }
+    }
+
+    public static function prune(?int $max = null): int
+    {
+        $max = $max ?? self::maxFiles();
         $files = self::files();
         $n = 0; $now = time(); $alive = [];
         foreach ($files as $f) {
@@ -71,9 +77,9 @@ final class CacheService
             $alive[$f] = (int)@filemtime($f);
         }
         foreach (glob(self::dir() . '/*.tmp') ?: [] as $t) if ((int)@filemtime($t) < $now - 300 && @unlink($t)) $n++;
-        if (count($alive) > self::MAX_FILES) {
+        if (count($alive) > $max) {
             asort($alive);
-            foreach (array_slice(array_keys($alive), 0, count($alive) - (int)(self::MAX_FILES * 0.9)) as $f) if (@unlink($f)) $n++;
+            foreach (array_slice(array_keys($alive), 0, count($alive) - (int)($max * 0.9)) as $f) if (@unlink($f)) $n++;
         }
         return $n;
     }
@@ -108,7 +114,7 @@ final class CacheService
         $files = self::files();
         $size = 0; $by = array_fill_keys(self::TAGS, 0);
         foreach ($files as $f) { $size += (int)@filesize($f); $t = explode('__', basename($f))[0]; if (isset($by[$t])) $by[$t]++; }
-        return ['files' => count($files), 'bytes' => $size, 'by_tag' => $by, 'writable' => self::ready(), 'max_files' => self::MAX_FILES];
+        return ['files' => count($files), 'bytes' => $size, 'by_tag' => $by, 'writable' => self::ready(), 'max_files' => self::maxFiles()];
     }
 
     /** Called after every successful state-changing API request. */

@@ -83,7 +83,7 @@ CREATE INDEX `idx_admin_log_created` ON `admin_log` (`created_at`);
 
 -- every business rule editable in Admin → Settings (existing values are kept)
 INSERT IGNORE INTO `settings` (`key`, `value`) VALUES
-  ('referral_enabled', '1'), ('referral_reward_type', 'fixed'), ('referral_invitee_bonus', '0'), ('referral_min_order', '0'),
+  ('referral_enabled', '1'), ('referral_reward_type', 'fixed'), ('referral_invitee_bonus', '0'), ('referral_min_order', '0'), ('referral_block_same_network', '1'),
   ('backup_keep_days', '14'), ('tradein_round_step', '5000'), ('tradein_max_deduction', '80'), ('tradein_resale_markup_pct', '20'),
   ('used_default_warranty_days', '30'), ('max_cart_items', '50'), ('max_item_qty', '99'), ('bundle_fallback_max_price', '50000'),
   ('search_synonyms', '[]'), ('used_enabled', '1'), ('accessories_enabled', '1'), ('max_addresses', '15'), ('repair_booking_days', '30'),

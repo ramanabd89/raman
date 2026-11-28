@@ -221,7 +221,10 @@ final class Product extends Model
         }
         $ni = -1; foreach ($rest as $i => $x) if (preg_match('/^\d{1,3}$/', $x)) { $ni = $i; break; }
         $series = $ni > 0 && (preg_match('/^[a-z]$/', $rest[$ni - 1]) || $rest[$ni - 1] === 'note') ? $rest[$ni - 1] : '';
-        $mods = array_values(array_filter(array_slice($rest, $ni >= 0 ? $ni + 1 : 0), fn($x) => in_array($x, self::MODIFIERS, true)));
+        // modifiers may come after the number (16 Pro Max) or before it (Z Fold 6); the series letter is not one
+        $mods = [];
+        foreach ($rest as $i => $x) if (in_array($x, self::MODIFIERS, true) && !($series !== '' && $i === $ni - 1)) $mods[] = $x;
+        $mods = array_values(array_unique($mods));
         sort($mods);
         return ['family' => $w[$fi], 'model' => $series . ($ni >= 0 ? $rest[$ni] : ''), 'mods' => implode('+', $mods)];
     }
