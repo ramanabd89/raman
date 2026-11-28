@@ -1053,3 +1053,11 @@ img, video, svg { max-width: 100%; }
 .order-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
 @media (max-width: 360px) { .sec-actions, .order-actions { grid-template-columns: 1fr; } }
 @media print { .header, .footer, .tabbar, .buybar, .order-actions, #cancelBtn, .wa-float, #rateBox { display: none !important; } }
+/* 320px: grid tracks may shrink below their content (no clipped stats / status icons) */
+.stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.stat { min-width: 0; padding: 14px; gap: 10px; }
+.stat > div { min-width: 0; }
+.stat .val { overflow-wrap: anywhere; }
+.status-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.status-grid a { min-width: 0; font-size: 12px; overflow-wrap: anywhere; }
+@media (max-width: 360px) { .stat .mi { display: none; } .status-grid .mi { width: 38px; height: 38px; } }

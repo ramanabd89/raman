@@ -935,7 +935,11 @@
       "لا يشمل الموبايلات المستعملة": "Not for used phones",
       "يشمل فقط هذه الأقسام": "Only these categories",
       "اتركها فارغة لكل المنتجات": "leave empty for all products",
-      "ناقصة": "Incomplete"
+      "ناقصة": "Incomplete",
+      "منع المكافأة إذا الداعي والمدعو سجّلوا من نفس الشبكة": "No reward when inviter and invitee signed up from the same network",
+      "أكثر أماناً": "safer",
+      "شبكات": "networks",
+      "مشتركة": "shared"
       },
     ku: {
       "بانتظار الفحص": "چاوەڕێی پشکنین",
@@ -1866,7 +1870,11 @@
       "لا يشمل الموبايلات المستعملة": "بۆ مۆبایلی دەستی دوو نییە",
       "يشمل فقط هذه الأقسام": "تەنها ئەم بەشانە",
       "اتركها فارغة لكل المنتجات": "بۆ هەموو بەرهەمەکان بەتاڵی بهێڵەوە",
-      "ناقصة": "ناتەواو"
+      "ناقصة": "ناتەواو",
+      "منع المكافأة إذا الداعي والمدعو سجّلوا من نفس الشبكة": "خەڵات نەدرێت ئەگەر بانگهێشتکەر و بانگهێشتکراو لە هەمان تۆڕەوە تۆماربووبن",
+      "أكثر أماناً": "سەلامەتتر",
+      "شبكات": "تۆڕی",
+      "مشتركة": "هاوبەش"
       },
   };
   // Punctuation swapped after the phrase pass (the phrase keys keep the Arabic marks).
@@ -1914,7 +1922,7 @@
   window.adminLangPicker = () => `<div class="adm-lang" role="group" aria-label="language">${Object.entries(LANGS).map(([k, [label]]) =>
     `<button type="button" data-adm-lang="${k}" class="${k === lang ? 'on' : ''}" lang="${LANGS[k][2]}">${label}</button>`).join('')}</div>`;
   document.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-adm-lang]'); if (!b) return;
+    const b = e.target.closest('button[data-adm-lang]'); if (!b) return; // (the <html> element carries data-adm-lang too)
     try { localStorage.setItem('adm_lang', b.dataset.admLang); } catch { /* ignore */ }
     const base = (document.querySelector('meta[name="rp-base"]') || {}).content || '/';
     document.cookie = `rp_adm_lang=${b.dataset.admLang}; path=${base}; max-age=31536000; samesite=lax`;

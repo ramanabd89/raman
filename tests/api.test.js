@@ -1,12 +1,8 @@
-// End-to-end API test: starts the server on a throwaway database and checks the main flows.
-// Run with: npm test
-const path = require('path');
-const os = require('os');
-const fs = require('fs');
-const { spawn } = require('child_process');
-const PORT = 3900 + Math.floor(Math.random() * 90);
+// End-to-end API checks of the main flows against the PHP store (fresh TEST install):
+//   php tests/setup.php ramanphone_test root "" && php -S 127.0.0.1:8765 tests/dev-router.php
+//   API_URL=http://127.0.0.1:8765/api node tests/api.test.js     (Node 18+ and "sharp" only for running the checks)
 // API_URL=http://host/api runs the same checks against another server (e.g. the PHP version) instead of starting Node
-const B = process.env.API_URL || `http://localhost:${PORT}/api`;
+const B = process.env.API_URL || 'http://127.0.0.1:8765/api';
 const crypto = require('crypto');
 function hotp(secret, counter) {
   const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; let bits = 0, value = 0; const out = [];
@@ -26,19 +22,7 @@ async function call(path, { method = 'GET', body, token } = {}) {
   return { status: r.status, data };
 }
 const totpNow = (secret) => hotp(secret, Math.floor(Date.now() / 30000));
-async function startServer() {
-  if (process.env.API_URL) return () => {};
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'store-test-'));
-  const srv = spawn(process.execPath, ['--no-warnings', path.join(__dirname, '..', 'server', 'index.js')], {
-    env: { ...process.env, PORT: String(PORT), DATA_DIR: path.join(dir, 'db'), UPLOAD_DIR: path.join(dir, 'up'), SMS_PROVIDER: 'console', NODE_ENV: 'test', ADMIN_PHONE: '07500000000', ADMIN_PASSWORD: 'admin123', TELEGRAM_BOT_TOKEN: '' },
-    stdio: ['ignore', 'pipe', 'inherit'],
-  });
-  await new Promise((resolve, reject) => {
-    srv.stdout.on('data', (d) => { if (String(d).includes('Store running')) resolve(); });
-    srv.on('exit', (c) => reject(new Error('server exited ' + c)));
-  });
-  return () => { srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); };
-}
+async function startServer() { return () => {}; } // the PHP store runs separately (see the header)
 
 let stop = () => {};
 (async () => {
