@@ -38,7 +38,8 @@ final class SeoController extends Controller
         $parts = array_values(array_filter(explode('/', trim($path, '/')), fn($x) => $x !== ''));
         $first = $parts[0] ?? '';
 
-        if ($path === '/') Response::redirect(Url::base() . Lang::current() . '/');
+        if ($path === '/') { header('Vary: Cookie, Accept-Language'); header('Cache-Control: private, no-cache'); Response::redirect(Url::base() . Lang::current() . '/'); }
+        if ($path === '/manifest.webmanifest' || $path === '/manifest.json') $this->manifest();
         if ($path === '/robots.txt') $this->robots();
         if ($path === '/sitemap.xml') $this->sitemap();
         if ($first === Config::adminPath() && count($parts) === 1) $this->admin();
@@ -112,7 +113,7 @@ final class SeoController extends Controller
             $crumbs = [$home, [__('page.used'), 'used']];
             $seo->jsonld = [SeoService::usedListLd($products), SeoService::breadcrumbLd($crumbs)];
             $content = View::render('store/used', ['products' => $products, 'crumbs' => $crumbs]);
-        } elseif (in_array($seg, self::STATIC, true) && count($p) <= 2) {
+        } elseif (in_array($seg, self::STATIC, true) && (count($p) === 1 || ($seg === 'warranty' && count($p) === 2))) {   // only /warranty/:code has a 2nd part
             $seo->path = implode('/', $p);
             $seo->title = __("seo.{$seg}_title", ['store' => $store]);
             $seo->description = __("seo.{$seg}_desc", ['store' => $store]);
@@ -121,7 +122,7 @@ final class SeoController extends Controller
             $seo->jsonld[] = SeoService::breadcrumbLd([$home, [__("page.$seg"), $seg]]);
             if (isset($p[1])) $seo->noindex = true; // /warranty/RXXXX: personal lookups are not indexed
             $content = View::render('store/static', ['seg' => $seg, 'faqs' => $faqs]);
-        } elseif (in_array($seg, self::APP_ONLY, true)) {
+        } elseif (in_array($seg, self::APP_ONLY, true) && count($p) <= (in_array($seg, ['orders', 'order', 'repairs', 'search'], true) ? 2 : 1)) {
             $seo->path = implode('/', $p); $seo->noindex = true;
             $seo->title = Lang::has("seo.{$seg}_title") ? __("seo.{$seg}_title", ['store' => $store]) : __('page.' . ($seg === 'cart' || $seg === 'checkout' ? 'cart' : 'account')) . ' — ' . $store;
             header('X-Robots-Tag: noindex, nofollow');
@@ -156,7 +157,8 @@ final class SeoController extends Controller
 
     private function sitemap(): never
     {
-        Response::text(CacheService::remember('sitemap', 'sitemap.xml:' . Url::base(), 3600, fn() => $this->sitemapXml()), 'application/xml');
+        // keyed by scheme + host + folder: http/https or a second domain never get each other's URLs
+        Response::text(CacheService::remember('sitemap', 'sitemap.xml:' . Url::origin() . Url::base(), 3600, fn() => $this->sitemapXml()), 'application/xml');
     }
 
     private function sitemapXml(): string
@@ -175,6 +177,21 @@ final class SeoController extends Controller
         }
         $x[] = '</urlset>';
         return implode("\n", $x) . "\n";
+    }
+
+    /** PWA manifest from the live settings (name, language, colours) and the real base folder. */
+    private function manifest(): never
+    {
+        $lang = Setting::get('default_lang', 'ku');
+        $name = Setting::get('store_name', 'RamanPhone');
+        $m = ['name' => $name, 'short_name' => mb_substr($name, 0, 12), 'description' => Setting::get('slogan') ?: Setting::get('seo_description'),
+            'start_url' => Url::base() . $lang . '/', 'scope' => Url::base(), 'id' => Url::base(), 'display' => 'standalone', 'orientation' => 'portrait',
+            'background_color' => '#ffffff', 'theme_color' => '#ffffff', 'lang' => Lang::HREFLANG[$lang] ?? 'ckb', 'dir' => $lang === 'en' ? 'ltr' : 'rtl',
+            'icons' => [['src' => Url::base() . 'img/icon-192.png', 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any'],
+                ['src' => Url::base() . 'img/icon-512.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any'],
+                ['src' => Url::base() . 'img/icon-maskable.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable']]];
+        header('Cache-Control: public, max-age=3600');
+        Response::text(json_encode($m, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'application/manifest+json');
     }
 
     // ---------------- print views ----------------

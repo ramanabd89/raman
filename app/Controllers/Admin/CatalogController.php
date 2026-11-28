@@ -25,8 +25,21 @@ final class CatalogController extends Controller
 
     public function banners(): array { return Banner::adminList(); }
     public function createBanner(): array { return Banner::find(Banner::create($this->req->body)); }
-    public function updateBanner(): array { Banner::update($this->id(), $this->req->body); return Banner::find($this->id()); }
-    public function deleteBanner(): array { Banner::remove($this->id()); AuditLog::add($this->req, 'banner_delete', ['id' => $this->id()]); return ['ok' => true]; }
+    public function updateBanner(): array
+    {
+        $old = Banner::find($this->id());
+        Banner::update($this->id(), $this->req->body);
+        if ($old && $old['image'] !== ($this->req->body['image'] ?? null)) \App\Services\MediaCleanupService::deleteIfUnused($old['image']);
+        return Banner::find($this->id());
+    }
+    public function deleteBanner(): array
+    {
+        $old = Banner::find($this->id());
+        Banner::remove($this->id());
+        if ($old) \App\Services\MediaCleanupService::deleteIfUnused($old['image']);
+        AuditLog::add($this->req, 'banner_delete', ['id' => $this->id()]);
+        return ['ok' => true];
+    }
 
     public function tags(): array { return Tag::adminList(); }
     public function createTag(): array { return Tag::find(Tag::create($this->req->body)); }

@@ -60,5 +60,19 @@ final class DashboardController extends Controller
         [$page, $limit] = \App\Core\Paginator::from($this->req->query, 100, 300);
         return AuditLog::recent($page, $limit);
     }
-    public function upload(): array { return ['url' => ImageUploadService::store($this->req->files['file'] ?? null)]; }
+    public function upload(): array
+    {
+        $purpose = ($this->in('purpose') ?? '') === 'cover' ? 'cover' : 'photo';
+        $url = ImageUploadService::store($this->req->files['file'] ?? null, $purpose);
+        return ['url' => $url, 'thumb' => ImageUploadService::thumb($url)];
+    }
+
+    /** Admin → Settings → Storage: unused uploads (scan) and removing them (clean). Owner only. */
+    public function media(): array { $s = \App\Services\MediaCleanupService::scan(); return ['count' => count($s['files']), 'bytes' => $s['bytes'], 'scanned' => $s['scanned'], 'sample' => array_slice($s['files'], 0, 20)]; }
+    public function mediaClean(): array
+    {
+        $r = \App\Services\MediaCleanupService::purge();
+        AuditLog::add($this->req, 'media_clean', $r);
+        return $r;
+    }
 }

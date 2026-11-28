@@ -5,6 +5,16 @@ use App\Core\Url;
 use App\Models\Setting;
 $lang = Lang::current();
 $store = Setting::get('store_name', 'RamanPhone');
+// feature switches from Admin → Settings decide which links exist
+$on = ['repair' => Setting::on('repair_enabled'), 'tradein' => Setting::on('tradein_enabled'), 'used' => Setting::get('used_enabled', '1') !== '0', 'acc' => Setting::get('accessories_enabled', '1') !== '0'];
+// boot data: the app starts without re-fetching settings / categories / banners
+$boot = $boot ?? \App\Services\CacheService::remember('settings', 'boot:' . $lang, 300, fn() => [
+    'settings' => \App\Models\Setting::publicSettings(),
+    'categories' => \App\Models\Category::tree(),
+    'banners' => \App\Models\Banner::active(),
+]);
+$boot['lang'] = $lang;
+$boot['csrf'] = \App\Core\Csrf::token();
 ?><!doctype html>
 <html lang="<?= Lang::HREFLANG[$lang] ?>" dir="<?= Lang::dir() ?>">
 <head>
@@ -20,10 +30,11 @@ $store = Setting::get('store_name', 'RamanPhone');
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700;800&display=swap" rel="stylesheet" media="print" data-async-font>
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700;800&display=swap" rel="stylesheet"></noscript>
   <link rel="icon" href="<?= e(path('favicon.svg')) ?>" type="image/svg+xml">
   <link rel="apple-touch-icon" href="<?= e(path('img/icon-192.png')) ?>">
-  <link rel="manifest" href="<?= e(path('manifest.json')) ?>">
+  <link rel="manifest" href="<?= e(path('manifest.webmanifest')) ?>">
   <link rel="stylesheet" href="<?= e(asset('css/style.css')) ?>">
 </head>
 <body>
@@ -32,10 +43,11 @@ $store = Setting::get('store_name', 'RamanPhone');
       <a href="<?= e(path($lang . '/')) ?>" class="logo"><span id="storeName"><?= e($store) ?></span><span class="dot"></span></a>
       <nav class="desktop-nav" id="desktopNav">
         <a href="<?= e(path($lang . '/')) ?>"><?= e(__('page.home')) ?></a>
-        <a href="<?= e(path($lang . '/repair')) ?>"><?= e(__('page.repair')) ?></a>
-        <a href="<?= e(path($lang . '/tradein')) ?>"><?= e(__('page.tradein')) ?></a>
+        <?php if ($on['repair']): ?><a href="<?= e(path($lang . '/repair')) ?>"><?= e(__('page.repair')) ?></a><?php endif; ?>
+        <?php if ($on['tradein']): ?><a href="<?= e(path($lang . '/tradein')) ?>"><?= e(__('page.tradein')) ?></a><?php endif; ?>
         <a href="<?= e(path($lang . '/finder')) ?>"><?= e(__('page.finder')) ?></a>
-        <a href="<?= e(path($lang . '/used')) ?>"><?= e(__('page.used')) ?></a>
+        <?php if ($on['used']): ?><a href="<?= e(path($lang . '/used')) ?>"><?= e(__('page.used')) ?></a><?php endif; ?>
+        <?php if ($on['acc']): ?><a href="<?= e(path($lang . '/accessories-finder')) ?>"><?= e(__('page.accessories-finder')) ?></a><?php endif; ?>
         <a href="<?= e(path($lang . '/faq')) ?>"><?= e(__('page.faq')) ?></a>
       </nav>
       <div class="header-actions">
@@ -69,6 +81,7 @@ $store = Setting::get('store_name', 'RamanPhone');
   <aside class="drawer full" id="catDrawer"></aside>
   <div class="toast" id="toast"></div>
 
+  <script type="application/json" id="rp-boot"><?= json_encode($boot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
   <script src="<?= e(asset('js/i18n.js')) ?>" defer></script>
   <script src="<?= e(asset('js/app.js')) ?>" defer></script>
 </body>

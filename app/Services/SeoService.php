@@ -66,7 +66,9 @@ final class SeoService
         $t[] = '<meta property="og:title" content="' . e($this->title) . '">';
         $t[] = '<meta property="og:description" content="' . e(mb_substr($this->description, 0, 300)) . '">';
         $t[] = '<meta property="og:url" content="' . e($canonical) . '">';
-        $t[] = '<meta property="og:locale" content="' . ['ku' => 'ckb_IQ', 'ar' => 'ar_IQ', 'en' => 'en_US'][$lang] . '">';
+        $locales = ['ku' => 'ckb_IQ', 'ar' => 'ar_IQ', 'en' => 'en_US'];
+        $t[] = '<meta property="og:locale" content="' . $locales[$lang] . '">';
+        foreach ($locales as $l => $loc) if ($l !== $lang) $t[] = '<meta property="og:locale:alternate" content="' . $loc . '">';
         if ($img) { $t[] = '<meta property="og:image" content="' . e($img) . '">'; $t[] = '<meta name="twitter:card" content="summary_large_image">'; $t[] = '<meta name="twitter:image" content="' . e($img) . '">'; }
         $t[] = '<meta name="twitter:title" content="' . e($this->title) . '">';
         if ($this->price !== null) { $t[] = '<meta property="product:price:amount" content="' . (int)$this->price . '">'; $t[] = '<meta property="product:price:currency" content="IQD">'; }
@@ -76,7 +78,8 @@ final class SeoService
 
     private static function defaultImage(): ?string
     {
-        $b = \App\Core\Model::one('SELECT image FROM banners WHERE active = 1 ORDER BY sort, id LIMIT 1');
+        $banners = CacheService::remember('content', 'banners:active', 900, fn() => \App\Models\Banner::active());
+        $b = $banners[0] ?? null;
         return $b ? ImageUploadService::ogFor($b['image']) ?? $b['image'] : null;
     }
 
@@ -120,8 +123,7 @@ final class SeoService
         if (!empty($p['brand'])) $ld['brand'] = ['@type' => 'Brand', 'name' => $p['brand']];
         if (!empty($p['model_code'])) $ld['mpn'] = $p['model_code'];
         if (!empty($p['is_used'])) {
-            $ld['itemCondition'] = 'https://schema.org/UsedCondition';
-            $props = [];
+            $props = [];   // the condition itself is on the Offer (schema.org: itemCondition belongs to the offer)
             if (!empty($p['condition_grade'])) $props[] = ['@type' => 'PropertyValue', 'name' => 'Condition grade', 'value' => $p['condition_grade']];
             if (!empty($p['battery_health'])) $props[] = ['@type' => 'PropertyValue', 'name' => 'Battery health', 'value' => (int)$p['battery_health'], 'unitText' => '%'];
             if (!empty($p['used_warranty_days'])) $props[] = ['@type' => 'PropertyValue', 'name' => 'Shop warranty', 'value' => (int)$p['used_warranty_days'], 'unitText' => 'days'];

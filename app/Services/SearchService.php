@@ -16,6 +16,7 @@ final class SearchService
     public static function normalize($text): string {
         $s = mb_strtolower((string)($text ?? ''), 'UTF-8');
         $s = preg_replace('/[\x{064B}-\x{0652}\x{0670}\x{0640}]/u', '', $s); // harakat + tatweel
+        $s = preg_replace('/\+/u', ' plus ', $s);                     // "Galaxy S24+" → "galaxy s24 plus" (before punctuation is dropped)
         $s = strtr($s, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
             '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4', '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9']);
         $s = strtr($s, ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ٱ' => 'ا', 'ئ' => 'ا', 'ء' => 'ا', 'ؤ' => 'و',
@@ -60,6 +61,13 @@ final class SearchService
             ['mini', 'ميني', 'مینی'],
             ['lite', 'لايت'],
         ];
+        // owner's own synonyms (Admin → Settings → search_synonyms): [["galaxy","كلكسي"],["case","جراب"]]
+        try { $custom = json_decode((string)\App\Models\Setting::get('search_synonyms', '[]'), true); } catch (\Throwable) { $custom = []; }
+        foreach (is_array($custom) ? array_slice($custom, 0, 100) : [] as $g) {
+            if (!is_array($g)) continue;
+            $words = array_slice(array_values(array_filter(array_map(fn($w) => is_scalar($w) ? tostr($w, 40) : '', $g))), 0, 20);
+            if (count($words) >= 2) $groups[] = $words;
+        }
         $ng = array_map(fn($g) => array_values(array_unique(array_filter(array_map([self::class, 'normalize'], $g)))), $groups);
         return $ng;
     }
@@ -97,6 +105,17 @@ final class SearchService
     public static function clause(string $query, string $column = 'p.search_text'): ?array {
         $tokens = self::tokenize($query);
         if (!$tokens) return null;
+        // a model code typed whole or in part ("A28", "S928", "SM-S928B") also matches products.model_code by prefix
+        $compact = self::compactCode($query);
+        $oneWord = !preg_match('/\s/', trim($query)) || preg_match('/^[a-z]{1,4}[\s\-]\w*\d/i', trim($query)); // "SM-S928B", "sm s928b"
+        if ($column === 'p.search_text' && strlen($compact) >= 3 && preg_match('/\d/', $compact) && preg_match('/[a-z]/', $compact) && $oneWord) {
+            $inner = self::clauseTokens($tokens, $column);
+            return ['sql' => "({$inner['sql']}) OR (p.model_code IS NOT NULL AND REPLACE(REPLACE(REPLACE(LOWER(p.model_code), '-', ''), ' ', ''), '/', '') LIKE ?)",
+                'params' => array_merge($inner['params'], [$compact . '%']), 'tokens' => $tokens];
+        }
+        return self::clauseTokens($tokens, $column);
+    }
+    private static function clauseTokens(array $tokens, string $column): array {
         $parts = []; $params = [];
         foreach ($tokens as $t) {
             $words = self::expand($t);

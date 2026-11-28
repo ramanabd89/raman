@@ -36,6 +36,7 @@ final class Product extends Model
     {
         $o = self::out($p);
         foreach (self::HEAVY as $k) unset($o[$k]);
+        $o['thumb'] = \App\Services\ImageUploadService::thumb($o['image'] ?? null); // 400px grid image
         return $o;
     }
     public static function attrs(array $p): array { $a = $p['attrs'] ?? '{}'; return is_array($a) ? $a : (is_object($a) ? (array)$a : parse_json($a, [])); }
@@ -111,7 +112,9 @@ final class Product extends Model
     /** Filter options computed in SQL over ALL matching products (category / search), not a sample. */
     public static function facets(array $q): array
     {
-        [$where, $params] = self::where(['category' => $q['category'] ?? null, 'q' => $q['q'] ?? null, 'used' => $q['used'] ?? null], false, false);
+        $scope = ['category' => $q['category'] ?? null, 'q' => $q['q'] ?? null, 'used' => $q['used'] ?? null, 'grade' => $q['grade'] ?? null, 'phones' => $q['phones'] ?? null];
+        [$where, $params] = self::where($scope, false, false);
+        if (($q['in_stock'] ?? '') === '1') { $where .= ($where ? ' AND' : ' WHERE') . ' p.stock > 0'; }
         $brands = self::all("SELECT TRIM(p.brand) v, COUNT(*) n FROM products p $where" . ($where ? ' AND' : ' WHERE') . " p.brand IS NOT NULL AND TRIM(p.brand) != '' GROUP BY TRIM(p.brand) ORDER BY n DESC, v", $params);
         $attr = function (string $k) use ($where, $params) {
             $rows = self::all("SELECT CAST(JSON_EXTRACT(p.attrs, '$.$k') AS DECIMAL(10,2)) v, COUNT(*) n FROM products p $where" . ($where ? ' AND' : ' WHERE')
@@ -119,7 +122,8 @@ final class Product extends Model
             return array_map(fn($r) => ['v' => (string)(int)$r['v'], 'n' => (int)$r['n']], $rows);
         };
         $mm = self::one("SELECT COALESCE(MIN(p.price), 0) mn, COALESCE(MAX(p.price), 0) mx, COUNT(*) total FROM products p $where", $params);
-        return ['brands' => array_map(fn($r) => ['v' => (string)$r['v'], 'n' => (int)$r['n']], $brands), 'storages' => $attr('storage'), 'rams' => $attr('ram'),
+        $grades = ($q['used'] ?? '') === '1' ? array_map(fn($r) => ['v' => $r['v'], 'n' => (int)$r['n']], self::all("SELECT p.condition_grade v, COUNT(*) n FROM products p $where" . ($where ? ' AND' : ' WHERE') . " p.condition_grade IS NOT NULL GROUP BY p.condition_grade ORDER BY FIELD(p.condition_grade, 'A+', 'A', 'B', 'C')", $params)) : [];
+        return ['brands' => array_map(fn($r) => ['v' => (string)$r['v'], 'n' => (int)$r['n']], $brands), 'storages' => $attr('storage'), 'rams' => $attr('ram'), 'grades' => $grades,
             'min' => (int)$mm['mn'], 'max' => (int)$mm['mx'], 'total' => (int)$mm['total']];
     }
 
@@ -188,7 +192,18 @@ final class Product extends Model
         'honor' => 'Honor', 'infinix' => 'Infinix', 'tecno' => 'Tecno', 'huawei' => 'Huawei', 'oppo' => 'Oppo', 'realme' => 'Realme', 'vivo' => 'Vivo', 'nothing' => 'Nothing'];
     /** brand typed without the family word ("Samsung S24 Ultra") → the family word */
     private const BRAND_FAMILY = ['apple' => 'iphone', 'samsung' => 'galaxy', 'google' => 'pixel'];
-    private const MODIFIERS = ['pro', 'max', 'plus', 'ultra', 'mini', 'lite', 'fe', 'edge'];
+    private const MODIFIERS = ['pro', 'max', 'plus', 'ultra', 'mini', 'lite', 'fe', 'edge', 'e', 'air', 'fold', 'flip'];
+    /** iPhones named with letters instead of a number */
+    private const IPHONE_WORDS = ['x', 'xs', 'xr', 'se'];
+
+    /** iPhone 5 … 14, X, XS, XR and SE charge over Lightning; iPhone 15 and later (and every other phone) over USB-C. */
+    public static function usesLightning(?array $sig): bool
+    {
+        if (!$sig || $sig['family'] !== 'iphone') return false;
+        if (in_array($sig['model'], self::IPHONE_WORDS, true)) return true;
+        $n = (int)$sig['model'];
+        return $n >= 5 && $n <= 14;
+    }
     /** family + model number + modifiers from a name: "iPhone 16 Pro Max" → iphone / 16 / max+pro */
     public static function modelSig(string $text): ?array
     {
@@ -199,6 +214,11 @@ final class Product extends Model
         $fi = -1; foreach ($w as $i => $x) if (in_array($x, self::FAMILIES, true)) { $fi = $i; break; }
         if ($fi < 0) return null;
         $rest = array_slice($w, $fi + 1, 5);
+        if ($w[$fi] === 'iphone' && isset($rest[0]) && in_array($rest[0], self::IPHONE_WORDS, true)) {   // iPhone X / XS Max / XR / SE
+            $mods = array_values(array_filter(array_slice($rest, 1), fn($x) => in_array($x, self::MODIFIERS, true)));
+            sort($mods);
+            return ['family' => 'iphone', 'model' => $rest[0], 'mods' => implode('+', $mods)];
+        }
         $ni = -1; foreach ($rest as $i => $x) if (preg_match('/^\d{1,3}$/', $x)) { $ni = $i; break; }
         $series = $ni > 0 && (preg_match('/^[a-z]$/', $rest[$ni - 1]) || $rest[$ni - 1] === 'note') ? $rest[$ni - 1] : '';
         $mods = array_values(array_filter(array_slice($rest, $ni >= 0 ? $ni + 1 : 0), fn($x) => in_array($x, self::MODIFIERS, true)));
@@ -250,7 +270,7 @@ final class Product extends Model
         if (!$ps) return true;
         $as = self::modelSig(self::names($acc));
         if ($as && ($as['family'] !== $ps['family'] || ($as['model'] !== '' && $as['model'] !== $ps['model']) || $as['mods'] !== $ps['mods'])) return false;
-        if (preg_match('/lightning|لايتنينغ|لايتننغ/iu', self::names($acc)) && !($ps['family'] === 'iphone' && (int)$ps['model'] > 0 && (int)$ps['model'] <= 14)) return false;
+        if (preg_match('/lightning|لايتنينغ|لايتننغ/iu', self::names($acc)) && !self::usesLightning($ps)) return false;
         return true;
     }
 
@@ -273,6 +293,10 @@ final class Product extends Model
     /** "Frequently bought together": the admin's picks, else co-purchases, else popular accessories — all fitting the phone. */
     public static function boughtTogether(array $p): array
     {
+        return \App\Services\CacheService::remember('catalog', 'bought:' . $p['id'], 300, fn() => self::boughtTogetherLive($p));
+    }
+    private static function boughtTogetherLive(array $p): array
+    {
         $isPhone = self::isPhone($p);
         $fits = fn($x) => !$isPhone || self::fits($p, $x);
         $pick = fn(array $ids) => $ids ? self::all('SELECT p.*, ' . self::VARIANT_COUNT . ' FROM products p WHERE p.active = 1 AND p.stock > 0 AND p.id IN (' . self::marks($ids) . ')', $ids) : [];
@@ -283,9 +307,15 @@ final class Product extends Model
             foreach ($pick(array_values(array_filter($co))) as $x) if ($fits($x) && !$has($list, $x)) $list[] = $x;
         }
         if (count($list) < 3) {
-            $more = self::all('SELECT p.*, ' . self::VARIANT_COUNT . ' FROM products p WHERE p.active = 1 AND p.stock > 0 AND p.id != ? AND p.price < ?
-                AND (p.category_id IS NULL OR p.category_id NOT IN (SELECT id FROM categories WHERE id = ? OR parent_id <=> (SELECT parent_id FROM categories WHERE id = ?)))
-                ORDER BY p.sold DESC LIMIT 30', [$p['id'], max($p['price'] * 0.5, Setting::int('bundle_fallback_max_price', 50000)), $p['category_id'] ?? 0, $p['category_id'] ?? 0]);
+            // the product's own category and its sibling categories are skipped (computed once, no correlated subquery)
+            $skip = [];
+            if (!empty($p['category_id'])) {
+                $parent = self::val('SELECT parent_id FROM categories WHERE id = ?', [$p['category_id']]);
+                $skip = array_map('intval', array_column($parent ? self::all('SELECT id FROM categories WHERE parent_id = ? OR id = ?', [$parent, $p['category_id']]) : self::all('SELECT id FROM categories WHERE id = ? OR parent_id IS NULL AND id = ?', [$p['category_id'], $p['category_id']]), 'id'));
+            }
+            $more = self::all('SELECT p.*, ' . self::VARIANT_COUNT . ' FROM products p WHERE p.active = 1 AND p.stock > 0 AND p.id != ? AND p.price < ?'
+                . ($skip ? ' AND (p.category_id IS NULL OR p.category_id NOT IN (' . self::marks($skip) . '))' : '') . ' ORDER BY p.sold DESC LIMIT 30',
+                array_merge([$p['id'], max($p['price'] * 0.5, Setting::int('bundle_fallback_max_price', 50000))], $skip));
             foreach ($more as $x) if ($fits($x) && !($isPhone && self::isPhone($x)) && !$has($list, $x)) $list[] = $x;
         }
         $list = array_values(array_filter($list, fn($x) => $x['id'] !== $p['id']));
@@ -294,6 +324,10 @@ final class Product extends Model
 
     /** Real numbers only: people viewing in the last 15 minutes, units sold in the last 30 days. */
     public static function proof(int $id): array
+    {
+        return \App\Services\CacheService::remember('catalog', "proof:$id", 60, fn() => self::proofLive($id));
+    }
+    private static function proofLive(int $id): array
     {
         return ['viewers' => (int)self::val('SELECT COUNT(DISTINCT visitor) FROM page_views WHERE product_id = ? AND created_at > ?', [$id, ms() - 900000]),
             'sold30' => (int)self::val("SELECT COALESCE(SUM(oi.qty), 0) FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE oi.product_id = ? AND o.status != 'cancelled' AND o.created_at >= UTC_TIMESTAMP() - INTERVAL 30 DAY", [$id])];

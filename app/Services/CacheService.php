@@ -17,8 +17,8 @@ final class CacheService
     /** What a successful change (non-GET API call) makes stale: path prefix → tags. */
     private const INVALIDATE = [
         '/api/admin/products' => ['catalog', 'sitemap'], '/api/admin/bulk-price' => ['catalog'], '/api/admin/variant-presets' => ['catalog'],
-        '/api/admin/stock' => ['catalog'], '/api/admin/categories' => ['catalog', 'sitemap'], '/api/admin/tags' => ['catalog'],
-        '/api/admin/banners' => ['content'], '/api/admin/faqs' => ['content'], '/api/admin/reviews' => ['catalog'],
+        '/api/admin/stock' => ['catalog'], '/api/admin/categories' => ['catalog', 'sitemap', 'settings'], '/api/admin/tags' => ['catalog'],
+        '/api/admin/banners' => ['content', 'settings'], '/api/admin/faqs' => ['content'], '/api/admin/reviews' => ['catalog'],
         '/api/admin/settings' => ['settings', 'catalog', 'content'], '/api/admin/orders' => ['catalog'], '/api/admin/tradeins' => ['catalog', 'sitemap'],
         '/api/admin/repair-' => ['catalog'], '/api/admin/tradein-rules' => ['settings'], '/api/admin/tradein-models' => ['catalog'],
         '/api/admin/media' => ['catalog', 'content'], '/api/admin/cache' => [],

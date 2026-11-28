@@ -101,6 +101,8 @@ $r->get('/api/warranty/:code', [RepairC::class, 'warranty']);
 $r->get('/api/admin/stats', [Admin\DashboardController::class, 'stats'], $A);
 $r->get('/api/admin/log', [Admin\DashboardController::class, 'log'], $A);
 $r->post('/api/admin/upload', [Admin\DashboardController::class, 'upload'], $AW);
+$r->get('/api/admin/media', [Admin\DashboardController::class, 'media'], $A);
+$r->post('/api/admin/media/clean', [Admin\DashboardController::class, 'mediaClean'], $AW);
 
 $r->get('/api/admin/orders', [Admin\OrderController::class, 'list'], $A);
 $r->put('/api/admin/orders/:id', [Admin\OrderController::class, 'update'], $AW);

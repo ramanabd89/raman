@@ -66,6 +66,15 @@ final class AccessoryService
         });
     }
 
+    /** Display name for a model key: the name used in the shop's own lists, else the typed text in Title Case (cached answers never keep one visitor's casing). */
+    private static function canonicalLabel(string $key, string $typed): string
+    {
+        foreach (self::models()['brands'] as $b) foreach ($b['models'] as $m) if ($m['key'] === $key) return $m['label'];
+        $t = trim(preg_replace('/\s+/u', ' ', $typed));
+        $out = preg_replace_callback('/\b([a-z])([a-z]*)\b/u', fn($m) => in_array($m[0], ['pro', 'max', 'plus', 'ultra', 'mini', 'lite', 'fold', 'flip', 'air', 'note'], true) || strlen($m[0]) > 2 ? ucfirst($m[0]) : strtoupper($m[0]), mb_strtolower($t));
+        return str_replace(['Iphone', 'Ipad'], ['iPhone', 'iPad'], $out);
+    }
+
     private static function brandName(string $b): string
     {
         $l = mb_strtolower(trim($b));
@@ -83,17 +92,26 @@ final class AccessoryService
             $sig = Product::modelSig("$brand $model") ?: Product::modelSig($model);
             $phoneText = $sig ? "{$sig['family']} {$sig['model']} " . str_replace('+', ' ', $sig['mods']) : "$brand $model";
             $phone = ['name_en' => $phoneText, 'name_ar' => '', 'name_ku' => ''];
-            $lightning = $sig && $sig['family'] === 'iphone' && (int)$sig['model'] >= 5 && (int)$sig['model'] <= 14;
-            $magsafe = $sig && $sig['family'] === 'iphone' && (int)$sig['model'] >= 12;
+            $lightning = Product::usesLightning($sig);
+            $magsafe = $sig && $sig['family'] === 'iphone' && ctype_digit((string)$sig['model']) && (int)$sig['model'] >= 12;
 
             $tagged = [];
             foreach (Product::all('SELECT product_id, model_key FROM product_compatibility') as $r) $tagged[$r['product_id']][] = $r['model_key'];
 
-            $sql = 'SELECT p.*, ' . Product::VARIANT_COUNT . " FROM products p WHERE p.active = 1 AND p.stock > 0 AND p.is_used = 0 AND JSON_EXTRACT(p.attrs, '$.os') IS NULL";
+            // every in-stock accessory is checked (no row cap), read in id order 400 at a time to keep memory low
+            $sql = "SELECT p.id, p.slug, p.category_id, p.name_ku, p.name_ar, p.name_en, p.brand, p.price, p.old_price, p.stock, p.image, p.sold, p.featured, p.trending, p.flash_sale, p.active,
+                p.rating_avg, p.rating_count, p.attrs, p.is_used, p.model_code, " . Product::VARIANT_COUNT . " FROM products p WHERE p.active = 1 AND p.stock > 0 AND p.is_used = 0 AND JSON_EXTRACT(p.attrs, '$.os') IS NULL AND p.id > ?";
             $params = [];
             if ($categoryId > 0) { $sql .= ' AND (p.category_id = ? OR p.category_id IN (SELECT id FROM categories WHERE parent_id = ?))'; array_push($params, $categoryId, $categoryId); }
             $items = []; $counts = array_fill_keys(self::TYPES, 0);
-            foreach (Product::all($sql . ' ORDER BY p.sold DESC, p.id DESC LIMIT 600', $params) as $p) {
+            $rows = (function () use ($sql, $params) {
+                $after = 0;
+                do {
+                    $batch = Product::all($sql . ' ORDER BY p.id LIMIT 400', array_merge([$after], $params));
+                    foreach ($batch as $r) { $after = (int)$r['id']; yield $r; }
+                } while (count($batch) === 400);
+            })();
+            foreach ($rows as $p) {
                 $t = self::typeOf($p);
                 $names = SearchService::normalize(implode(' ', [$p['name_en'], $p['name_ar'], $p['name_ku']]));
                 $hasLightning = (bool)preg_match('/lightning|لايتنينغ|لايتننغ/u', $names);
@@ -124,7 +142,7 @@ final class AccessoryService
             $out = array_map(fn($x) => Product::slim($x['p']) + ['fit' => $x['fit'], 'acc_type' => $x['type']], array_slice($items, 0, 60));
             $types = [];
             foreach ($counts as $t => $n) if ($n) $types[] = ['type' => $t, 'n' => $n];
-            return ['model' => ['brand' => $brand !== '' ? self::brandName($brand) : ($sig ? Product::FAMILY_BRAND[$sig['family']] : ''), 'label' => $model, 'key' => $key], 'types' => $types, 'items' => $out];
+            return ['model' => ['brand' => $brand !== '' ? self::brandName($brand) : ($sig ? Product::FAMILY_BRAND[$sig['family']] : ''), 'label' => self::canonicalLabel($key, $model), 'key' => $key], 'types' => $types, 'items' => $out];
         });
     }
 }

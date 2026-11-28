@@ -15,7 +15,17 @@ use App\Services\TelegramService;
 /** Admin → Settings: store, delivery zones, OTPIQ, Telegram, SEO, maintenance. Secrets are masked on the way out. */
 final class SettingController extends Controller
 {
-    public function show(): array { return Setting::forAdmin(); }
+    /** Staff who can't edit settings still read them (product forms); only the owner sees the cron key and URL. */
+    public function show(): array
+    {
+        $s = Setting::forAdmin();
+        if ($this->user()['role'] === 'admin') {
+            $url = \App\Core\Url::to('api/cron?key=' . ($s['cron_secret_key'] ?? ''));
+            $s['cron_url'] = $url;
+            $s['cron_command'] = 'wget -q -O /dev/null "' . $url . '"';
+        } else unset($s['cron_secret_key'], $s['analytics_secret']);
+        return $s;
+    }
 
     public function update(): array
     {
@@ -33,17 +43,21 @@ final class SettingController extends Controller
         foreach (array_merge(Setting::PUBLIC, Setting::PRIVATE) as $k) {
             if (!array_key_exists($k, $b)) continue;
             $v = tostr($b[$k], 5000);
+            if (isset(Setting::RANGES[$k])) { [$lo, $hi] = Setting::RANGES[$k]; $v = (string)max($lo, min($hi, toint($v, $lo))); }
+            if ($k === 'referral_reward_type' && !in_array($v, ['fixed', 'percent'], true)) throw new HttpException(422, 'invalid_input', ['fields' => [$k]]);
+            if ($k === 'search_synonyms' && $v !== '' && !is_array(json_decode($v, true))) throw new HttpException(422, 'invalid_input', ['fields' => [$k]]);
+            if ($k === 'cron_secret_key' && !preg_match('/^[a-f0-9]{24,64}$/', $v)) throw new HttpException(422, 'invalid_input', ['fields' => [$k]]);
             if (in_array($k, Setting::SECRETS, true) && str_starts_with($v, Setting::MASK)) continue; // masked = unchanged
             if (($before[$k] ?? '') === $v) continue;
             $changed[$k] = in_array($k, Setting::SECRETS, true) ? ['***', '***'] : [$before[$k] ?? '', $v];
             Setting::set($k, $v);
         }
-        if ($changed) AuditLog::add($this->req, 'settings_update', $changed);
+        if ($changed) AuditLog::add($this->req, 'settings_update', array_combine(array_keys($changed), array_map(fn($k, $c) => $k === 'cron_secret_key' ? ['***', '***'] : $c, array_keys($changed), $changed)));
         if (isset($changed['usd_rate']) || isset($changed['usd_round'])) {
             $n = Model::tx(fn() => Product::repriceUsd());
             if ($n) AuditLog::add($this->req, 'usd_reprice', ['products' => $n, 'rate' => Setting::get('usd_rate')]);
         }
-        return Setting::forAdmin();
+        return $this->show();
     }
 
     /** Admin → Settings → Speed: cache size and the "Clear cache" button. */

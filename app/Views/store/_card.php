@@ -3,7 +3,8 @@
 use App\Core\Lang;
 use App\Models\Product;
 use App\Services\SeoService;
-$src = preg_match('#^https?://#', (string)$p['image']) ? $p['image'] : path((string)($p['image'] ?: 'img/placeholder.svg'));
+$img = $p['thumb'] ?? \App\Services\ImageUploadService::thumb($p['image'] ?? null) ?? '';
+$src = preg_match('#^https?://#', (string)$img) ? $img : path((string)($img ?: 'img/placeholder.svg'));
 ?>
 <a class="p-card ssr-card" href="<?= e(path(Lang::current() . '/product/' . Product::urlKey($p))) ?>">
   <div class="img"><?php if (!empty($p['is_used'])): ?><span class="used-badge"><?= e(used_badge($p)) ?></span><?php endif; ?><img src="<?= e($src) ?>" alt="<?= e(SeoService::L($p, 'name')) ?>" loading="lazy" decoding="async" width="300" height="300"></div>

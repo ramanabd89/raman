@@ -10,11 +10,11 @@ $l = Lang::current();
   <p class="ssr-lead"><?= e(__('seo.home_desc')) ?></p>
   <nav class="ssr-cats" aria-label="<?= e(__('page.categories')) ?>">
     <?php foreach ($categories as $c): ?><a href="<?= e(path("$l/category/" . Category::urlKey($c))) ?>"><?= e(SeoService::L($c, 'name')) ?></a><?php endforeach; ?>
-    <a href="<?= e(path("$l/repair")) ?>"><?= e(__('page.repair')) ?></a>
-    <a href="<?= e(path("$l/tradein")) ?>"><?= e(__('page.tradein')) ?></a>
+    <?php if (\App\Models\Setting::on('repair_enabled')): ?><a href="<?= e(path("$l/repair")) ?>"><?= e(__('page.repair')) ?></a><?php endif; ?>
+    <?php if (\App\Models\Setting::on('tradein_enabled')): ?><a href="<?= e(path("$l/tradein")) ?>"><?= e(__('page.tradein')) ?></a><?php endif; ?>
     <a href="<?= e(path("$l/finder")) ?>"><?= e(__('page.finder')) ?></a>
-    <a href="<?= e(path("$l/used")) ?>"><?= e(__('page.used')) ?></a>
-    <a href="<?= e(path("$l/accessories-finder")) ?>"><?= e(__('page.accessories-finder')) ?></a>
+    <?php if (\App\Models\Setting::get('used_enabled', '1') !== '0'): ?><a href="<?= e(path("$l/used")) ?>"><?= e(__('page.used')) ?></a><?php endif; ?>
+    <?php if (\App\Models\Setting::get('accessories_enabled', '1') !== '0'): ?><a href="<?= e(path("$l/accessories-finder")) ?>"><?= e(__('page.accessories-finder')) ?></a><?php endif; ?>
   </nav>
   <h2 class="section-title"><?= e(__('page.featured')) ?></h2>
   <div class="grid"><?php foreach ($products as $p) require __DIR__ . '/_card.php'; ?></div>

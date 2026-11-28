@@ -39,7 +39,7 @@ final class ProductController extends Controller
     {
         $v = Product::values($this->req->body);
         $id = $this->id();
-        $before = Model::one('SELECT price, stock FROM products WHERE id = ?', [$id]);
+        $before = Model::one('SELECT price, stock, image, images FROM products WHERE id = ?', [$id]);
         if (!$before) throw new HttpException(404, 'not_found');
         $bv = []; foreach (Product::variants($id) as $x) $bv[$x['id']] = $x['stock'];
         Model::tx(function () use ($v, $id, $before, $bv) {
@@ -49,14 +49,17 @@ final class ProductController extends Controller
             if ($after) foreach ($after as $x) StockMovement::record($id, $x['id'], $x['stock'] - ($bv[$x['id']] ?? 0), 'admin_edit', null, $this->user()['name']);
             else StockMovement::record($id, null, $v['stock'] - $before['stock'], 'admin_edit', null, $this->user()['name']);
         });
+        // photos removed in this edit are deleted from disk when nothing else uses them
+        foreach (array_diff(array_merge([$before['image']], parse_json($before['images'], [])), array_merge([$v['image']], parse_json($v['images'], []))) as $old) \App\Services\MediaCleanupService::deleteIfUnused($old);
         AuditLog::add($this->req, 'product_update', ['id' => $id, 'name' => $v['name_ku'], 'price' => [$before['price'], $v['price']], 'stock' => [$before['stock'], $v['stock']]]);
         return Product::adminOne($id);
     }
 
     public function delete(): array
     {
-        $p = Model::one('SELECT name_ku FROM products WHERE id = ?', [$this->id()]);
+        $p = Model::one('SELECT name_ku, image, images FROM products WHERE id = ?', [$this->id()]);
         Model::run('DELETE FROM products WHERE id = ?', [$this->id()]);
+        if ($p) foreach (array_merge([$p['image']], parse_json($p['images'], [])) as $old) \App\Services\MediaCleanupService::deleteIfUnused($old);
         AuditLog::add($this->req, 'product_delete', ['id' => $this->id(), 'name' => $p['name_ku'] ?? null]);
         return ['ok' => true];
     }

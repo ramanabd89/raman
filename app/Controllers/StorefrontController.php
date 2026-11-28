@@ -36,7 +36,7 @@ final class StorefrontController extends Controller
     }
     public function facets(): array
     {
-        $q = array_intersect_key(array_map('strval', array_filter($this->req->query, 'is_scalar')), array_flip(['category', 'q', 'used'])); ksort($q);
+        $q = array_intersect_key(array_map('strval', array_filter($this->req->query, 'is_scalar')), array_flip(['category', 'q', 'used', 'grade', 'in_stock', 'phones'])); ksort($q);
         return CacheService::remember('catalog', 'facets:' . http_build_query($q), 600, fn() => Product::facets($q));
     }
     /** Live search: per-address limit per minute + 2-minute cache per query and language. */

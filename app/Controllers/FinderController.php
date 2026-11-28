@@ -58,8 +58,11 @@ final class FinderController extends Controller
         $os = in_array($this->qs('os', ''), ['ios', 'android'], true) ? $this->qs('os') : null;
         $uses = array_values(array_filter(explode(',', (string)$this->qs('uses', '')), fn($u) => in_array($u, self::USES, true)));
         $storageMin = max(0, toint($this->qs('storage', 0)));
+        // condition: new (default), used, or any
+        $cond = in_array($this->qs('condition', ''), ['new', 'used', 'any'], true) ? (string)$this->qs('condition') : 'new';
+        $condSql = $cond === 'new' ? ' AND p.is_used = 0' : ($cond === 'used' ? ' AND p.is_used = 1' : '');
         $cands = [];
-        foreach (Product::all('SELECT p.*, ' . Product::VARIANT_COUNT . " FROM products p WHERE p.active = 1 AND p.stock > 0 AND p.attrs != '{}'") as $p) {
+        foreach (Product::all('SELECT p.*, ' . Product::VARIANT_COUNT . " FROM products p WHERE p.active = 1 AND p.stock > 0 AND p.attrs != '{}'$condSql") as $p) {
             $a = parse_json($p['attrs'], null);
             if (!is_array($a) || empty($a['os']) || ($os && $a['os'] !== $os)) continue;
             $vs = array_values(array_filter(Product::variants((int)$p['id']), fn($v) => $v['stock'] > 0));
@@ -85,7 +88,8 @@ final class FinderController extends Controller
         $ranked = array_slice($inB, 0, 3);
         $budget = $max !== PHP_INT_MAX ? $max : null;
         $out = fn($c, $extra = []) => ['product' => Product::out($c['p']), 'variant' => $c['variant'] ? Product::publicVariant($c['variant']) : null, 'price' => $c['price'],
-            'match' => $c['match'] ?? null, 'attrs' => obj($c['a']), 'reasons' => self::reasons($c['a'], $uses, (int)$c['price'], $budget)] + $extra;
+            'match' => $c['match'] ?? null, 'attrs' => obj($c['a']), 'reasons' => self::reasons($c['a'], $uses, (int)$c['price'], $budget),
+            'is_used' => (bool)$c['p']['is_used'], 'condition_grade' => $c['p']['is_used'] ? $c['p']['condition_grade'] : null, 'battery_health' => $c['p']['is_used'] ? $c['p']['battery_health'] : null] + $extra;
         $stretch = null;
         if (!$ranked && $budget) { // nothing in budget: the closest phone just above it
             $above = array_values(array_filter($cands, fn($c) => $c['price'] > $max));
