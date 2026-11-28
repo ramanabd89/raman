@@ -14,7 +14,10 @@ final class ProductController extends Controller
 {
     public function list(): array
     {
-        return Product::decorateAdmin(Product::attachVariants(Product::list(array_merge($this->req->query, ['sort' => $this->qs('sort', 'newest'), 'limit' => 200]), true)));
+        [$page, $limit, $offset] = \App\Core\Paginator::from($this->req->query, 50, 200);
+        $q = array_merge($this->req->query, ['sort' => $this->qs('sort', 'newest'), 'limit' => $limit, 'offset' => $offset]);
+        $items = Product::decorateAdmin(Product::attachVariants(Product::list($q, true)));
+        return \App\Core\Paginator::result($items, Product::count($q, true), $page, $limit);
     }
 
     public function create(): array
@@ -72,19 +75,31 @@ final class ProductController extends Controller
         $products = Model::all('SELECT * FROM products ' . ($where ? 'WHERE ' . implode(' AND ', $where) : ''), $p);
         $round = fn($n) => (int)max($step, round($n / $step) * $step);
         $change = fn($x) => $round($mode === 'percent' ? $x * (1 + $value / 100) : $x + $value);
+        // the "old price" moves with the price (same ratio) and is dropped if it would no longer be a discount
+        $oldFor = function ($old, $from, $to) use ($round) {
+            if ($old === null || $old <= 0 || $from <= 0) return null;
+            $n = $round($old * $to / $from);
+            return $n > $to ? $n : null;
+        };
+        $ids = array_column($products, 'id');
+        $vsBy = []; if ($ids) foreach (Model::all('SELECT * FROM product_variants WHERE product_id IN (' . Model::marks($ids) . ') ORDER BY sort, id', $ids) as $v) $vsBy[$v['product_id']][] = $v;
         $changes = [];
         foreach ($products as $pr) {
             if ($pr['usd_priced']) { if ($mode !== 'percent') continue; $changes[] = ['id' => $pr['id'], 'name' => $pr['name_ku'], 'usd' => true, 'from' => $pr['price_usd'], 'to' => round($pr['price_usd'] * (1 + $value / 100) * 100) / 100]; continue; }
-            $vs = Product::variants((int)$pr['id']);
-            if ($vs) foreach ($vs as $v) $changes[] = ['id' => $pr['id'], 'variant_id' => $v['id'], 'name' => "{$pr['name_ku']} ({$v['label']})", 'from' => $v['price'], 'to' => $change($v['price'])];
-            else $changes[] = ['id' => $pr['id'], 'name' => $pr['name_ku'], 'from' => $pr['price'], 'to' => $change($pr['price'])];
+            $vs = $vsBy[$pr['id']] ?? [];
+            if ($vs) foreach ($vs as $v) { $to = $change($v['price']); $changes[] = ['id' => $pr['id'], 'variant_id' => $v['id'], 'name' => "{$pr['name_ku']} ({$v['label']})", 'from' => $v['price'], 'to' => $to, 'old_to' => $oldFor($v['old_price'], $v['price'], $to)]; }
+            else { $to = $change($pr['price']); $changes[] = ['id' => $pr['id'], 'name' => $pr['name_ku'], 'from' => $pr['price'], 'to' => $to, 'old_to' => $oldFor($pr['old_price'], $pr['price'], $to)]; }
         }
         if (!empty($b['preview'])) return ['count' => count($changes), 'changes' => array_slice($changes, 0, 200), 'skipped_usd' => $mode === 'amount' ? count(array_filter($products, fn($x) => $x['usd_priced'])) : 0];
         Model::tx(function () use ($changes, $value) {
             foreach ($changes as $c) {
-                if (!empty($c['usd'])) { Model::run('UPDATE products SET price_usd = ? WHERE id = ?', [$c['to'], $c['id']]); Model::run('UPDATE product_variants SET price_usd = ROUND(price_usd * ?, 2) WHERE product_id = ? AND price_usd IS NOT NULL', [1 + $value / 100, $c['id']]); }
-                elseif (!empty($c['variant_id'])) Model::run('UPDATE product_variants SET price = ? WHERE id = ?', [$c['to'], $c['variant_id']]);
-                else Model::run('UPDATE products SET price = ? WHERE id = ?', [$c['to'], $c['id']]);
+                $k = 1 + $value / 100;
+                if (!empty($c['usd'])) {
+                    Model::run('UPDATE products SET price_usd = ?, old_price_usd = CASE WHEN old_price_usd * ? > ? THEN ROUND(old_price_usd * ?, 2) ELSE NULL END WHERE id = ?', [$c['to'], $k, $c['to'], $k, $c['id']]);
+                    Model::run('UPDATE product_variants SET old_price_usd = CASE WHEN old_price_usd > price_usd THEN ROUND(old_price_usd * ?, 2) ELSE NULL END, price_usd = ROUND(price_usd * ?, 2) WHERE product_id = ? AND price_usd IS NOT NULL', [$k, $k, $c['id']]);
+                }
+                elseif (!empty($c['variant_id'])) Model::run('UPDATE product_variants SET price = ?, old_price = ? WHERE id = ?', [$c['to'], $c['old_to'], $c['variant_id']]);
+                else Model::run('UPDATE products SET price = ?, old_price = ? WHERE id = ?', [$c['to'], $c['old_to'], $c['id']]);
             }
             foreach (array_unique(array_column(array_filter($changes, fn($c) => !empty($c['variant_id'])), 'id')) as $id) Product::syncFromVariants((int)$id);
             if (array_filter($changes, fn($c) => !empty($c['usd']))) Product::repriceUsd();

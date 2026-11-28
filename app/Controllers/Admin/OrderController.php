@@ -16,9 +16,16 @@ final class OrderController extends Controller
         $q = tostr($this->qs('q', ''), 50);
         $where = []; $p = [];
         if ($st) { $where[] = 'status = ?'; $p[] = $st; }
-        if ($q !== '') { $where[] = '(customer_name LIKE ? OR phone LIKE ? OR CAST(id AS CHAR) = ?)'; array_push($p, "%$q%", "%$q%", $q); }
-        $rows = Model::all('SELECT * FROM orders ' . ($where ? 'WHERE ' . implode(' AND ', $where) : '') . ' ORDER BY id DESC LIMIT 300', $p);
-        return array_map(fn($o) => Order::adminExtras(Order::withItems($o, true)), $rows);
+        if ($q !== '') {
+            if (ctype_digit($q) && strlen($q) < 7) { $where[] = 'id = ?'; $p[] = (int)$q; }
+            else { $where[] = '(customer_name LIKE ? OR phone LIKE ?)'; array_push($p, "%$q%", '%' . (norm_phone($q) ?: $q) . '%'); }
+        }
+        if (toint($this->qs('id', 0)) > 0) { $where[] = 'id = ?'; $p[] = toint($this->qs('id')); }
+        [$page, $limit, $offset] = \App\Core\Paginator::from($this->req->query, 50, 200);
+        $w = $where ? 'WHERE ' . implode(' AND ', $where) : '';
+        $total = (int)Model::val("SELECT COUNT(*) FROM orders $w", $p);
+        $rows = Model::all("SELECT * FROM orders $w ORDER BY id DESC LIMIT $limit OFFSET $offset", $p);
+        return \App\Core\Paginator::result(Order::decorateAdmin($rows), $total, $page, $limit); // items etc. batch-loaded
     }
 
     public function update(): array
@@ -39,6 +46,6 @@ final class OrderController extends Controller
         return Order::withItems(Order::find($this->id()), true);
     }
 
-    public function carts(): array { return Cart::abandoned(); }
+    public function carts(): array { [$page, $limit] = \App\Core\Paginator::from($this->req->query, 50, 200); return Cart::abandoned($page, $limit); }
     public function reminded(): array { Model::run('UPDATE carts SET reminded_at = UTC_TIMESTAMP() WHERE user_id = ?', [$this->id('userId')]); return ['ok' => true]; }
 }

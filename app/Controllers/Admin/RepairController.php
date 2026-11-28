@@ -11,7 +11,7 @@ final class RepairController extends Controller
 {
     private function ticket(): array { $r = Repair::find($this->id()); if (!$r) throw new HttpException(404, 'not_found'); return $r; }
 
-    public function list(): array { return Repair::adminList((string)$this->qs('status', ''), tostr($this->qs('q', ''), 40)); }
+    public function list(): array { [$page, $limit] = \App\Core\Paginator::from($this->req->query, 50, 200); return Repair::adminList((string)$this->qs('status', ''), tostr($this->qs('q', ''), 40), $page, $limit); }
     public function comment(): array
     {
         $r = $this->ticket();

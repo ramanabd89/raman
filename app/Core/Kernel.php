@@ -22,7 +22,7 @@ final class Kernel
             $req = new Request();
             Auth::load($req);
             Csrf::token();
-            BackupService::housekeeping();
+            BackupService::fallback($req->user); // daily jobs run from cron; staff requests are the fallback, visitors never wait
             if ($isApi) {
                 $router = require APP . '/routes.php';
                 $data = $router->dispatch($req);

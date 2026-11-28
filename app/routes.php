@@ -26,6 +26,7 @@ $AW = [Csrf::class, Staff::class];          // admin write
 // ---------- catalogue ----------
 $r->get('/api/settings', [Store::class, 'settings']);
 $r->get('/api/csrf', [Store::class, 'csrf']);
+$r->get('/api/cron', [App\Controllers\CronController::class, 'run']);
 $r->get('/api/categories', [Store::class, 'categories']);
 $r->get('/api/banners', [Store::class, 'banners']);
 $r->get('/api/faqs', [Store::class, 'faqs']);

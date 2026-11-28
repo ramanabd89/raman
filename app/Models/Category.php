@@ -45,5 +45,19 @@ final class Category extends Model
         if ($v['parent_id'] === $id) throw new HttpException(422, 'invalid_input', ['fields' => ['parent_id']]);
         self::run('UPDATE categories SET parent_id=?, name_ku=?, name_ar=?, name_en=?, image=?, sort=?, slug=? WHERE id=?', array_merge(array_values($v), [$id]));
     }
-    public static function remove(int $id): void { self::run('DELETE FROM categories WHERE id = ?', [$id]); }
+    /**
+     * Delete a category safely: its sub-categories move up to its parent, its products move to the parent (or none),
+     * and its uploaded image is removed when nothing else uses it.
+     */
+    public static function remove(int $id): void
+    {
+        $c = self::find($id);
+        if (!$c) throw new HttpException(404, 'not_found');
+        self::tx(function () use ($c, $id) {
+            self::run('UPDATE categories SET parent_id = ? WHERE parent_id = ?', [$c['parent_id'], $id]);
+            self::run('UPDATE products SET category_id = ? WHERE category_id = ?', [$c['parent_id'], $id]);
+            self::run('DELETE FROM categories WHERE id = ?', [$id]);
+        });
+        \App\Services\MediaCleanupService::deleteIfUnused($c['image'] ?? null);
+    }
 }

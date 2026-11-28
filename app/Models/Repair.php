@@ -56,28 +56,37 @@ final class Repair extends Model
         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) return [];
         [$y, $m, $d] = array_map('intval', explode('-', $date));
         if (!checkdate($m, $d, $y)) return [];
+        // bookable window: today … today + repair_booking_days (Iraq time)
+        $today = substr(self::iraqNow(), 0, 10);
+        $last = gmdate('Y-m-d', strtotime($today . ' UTC') + max(1, Setting::int('repair_booking_days', 30)) * 86400);
+        if (strcmp($date, $today) < 0 || strcmp($date, $last) > 0) return [];
+        $open = Setting::int('repair_open', 10); $close = Setting::int('repair_close', 21);
+        if ($open < 0 || $close > 24 || $open >= $close) return [];
         $dow = (int)gmdate('w', gmmktime(0, 0, 0, $m, $d, $y));
         $closed = array_map('intval', array_filter(array_map('trim', explode(',', Setting::get('repair_closed_days'))), fn($x) => $x !== ''));
         if (in_array($dow, $closed, true)) return [];
         $now = self::iraqNow(); $cap = max(1, Setting::int('repair_slot_capacity', 2)); $out = [];
-        for ($hr = Setting::int('repair_open', 10); $hr < Setting::int('repair_close', 21); $hr++) {
+        $count = [];
+        foreach (self::all("SELECT appointment, COUNT(*) n FROM repairs WHERE appointment >= ? AND appointment < ? AND status != 'cancelled' GROUP BY appointment", [$date, $date . '~']) as $r) $count[$r['appointment']] = (int)$r['n'];
+        for ($hr = $open; $hr < $close; $hr++) {
             $slot = sprintf('%s %02d:00', $date, $hr);
             if (strcmp($slot, $now) <= 0) continue;
-            $taken = (int)self::val("SELECT COUNT(*) FROM repairs WHERE appointment = ? AND status != 'cancelled'", [$slot]);
+            $taken = $count[$slot] ?? 0;
             $out[] = ['slot' => $slot, 'time' => substr($slot, 11), 'free' => max(0, $cap - $taken)];
         }
         return $out;
     }
 
-    public static function out(?array $r, bool $customer = true): ?array
+    public static function out(?array $r, bool $customer = true, ?array $pre = null): ?array
     {
         if (!$r) return $r;
         $r['photos'] = parse_json($r['photos'] ?? '[]', []);
         $r['old_part_returned'] = (bool)$r['old_part_returned'];
-        $svc = $r['service_id'] ? self::one('SELECT name_ku, name_ar, name_en FROM repair_services WHERE id = ?', [$r['service_id']]) : null;
+        $r['unread_reply'] = (bool)($r['unread_reply'] ?? 0);
+        $svc = $pre !== null ? ($pre['services'][$r['service_id']] ?? null) : ($r['service_id'] ? self::one('SELECT name_ku, name_ar, name_en FROM repair_services WHERE id = ?', [$r['service_id']]) : null);
         $r['service'] = $svc ?: ['name_ku' => $r['service_label']];
-        $r['events'] = self::all('SELECT status, note, created_at FROM repair_events WHERE repair_id = ? ORDER BY id', [$r['id']]);
-        $r['comments'] = self::all('SELECT id, author, name, body, created_at FROM repair_comments WHERE repair_id = ? ORDER BY id', [$r['id']]);
+        $r['events'] = $pre !== null ? ($pre['events'][$r['id']] ?? []) : self::all('SELECT status, note, created_at FROM repair_events WHERE repair_id = ? ORDER BY id', [$r['id']]);
+        $r['comments'] = $pre !== null ? ($pre['comments'][$r['id']] ?? []) : self::all('SELECT id, author, name, body, created_at FROM repair_comments WHERE repair_id = ? ORDER BY id', [$r['id']]);
         $r['map_url'] = $r['lat'] !== null ? self::mapUrl($r) : null;
         $r['total'] = ($r['final_price'] ?? ($r['quoted_price'] + $r['approved_extra'])) + $r['pickup_fee'];
         if ($customer) unset($r['parts_cost'], $r['technician']);
@@ -98,27 +107,45 @@ final class Repair extends Model
         $opt = null; foreach ($q['options'] as $o) if ($o['quality'] === ($b['quality'] ?? null)) $opt = $o;
         if (!$opt && count($q['options']) === 1) $opt = $q['options'][0];
         if (!$opt) throw new HttpException(422, 'repair_quality');
+        $phone = norm_phone(($b['phone'] ?? '') !== '' ? $b['phone'] : $user['phone']);
+        if (!is_valid_phone($phone)) throw new HttpException(422, 'invalid_input', ['fields' => ['phone']]);
         $method = ($b['method'] ?? '') === 'pickup' ? 'pickup' : 'walkin';
         $appointment = null; $city = null; $address = null; $lat = null; $lng = null; $acc = null;
         if ($method === 'walkin') {
             $appointment = tostr($b['appointment'] ?? '', 16);
-            $slot = null; foreach (self::slots(substr($appointment, 0, 10)) as $x) if ($x['slot'] === $appointment) $slot = $x;
-            if (!$slot || $slot['free'] < 1) throw new HttpException(409, 'repair_slot');
+            if (!preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:00$/', $appointment)) throw new HttpException(409, 'repair_slot');
         } else {
             if (!Setting::on('repair_pickup')) throw new HttpException(400, 'repair_pickup');
             $city = tostr($b['city'] ?? '', 60); $address = tostr($b['address'] ?? '', 300);
             if ($city === '' || $address === '') throw new HttpException(422, 'invalid_input', ['fields' => $city === '' ? ['city'] : ['address']]);
+            $zones = Setting::zones();
+            if ($zones && !in_array($city, array_column($zones, 'name'), true)) throw new HttpException(422, 'invalid_city');
             $lat = is_numeric($b['lat'] ?? null) ? (float)$b['lat'] : null; $lng = is_numeric($b['lng'] ?? null) ? (float)$b['lng'] : null;
             // the courier needs the exact spot: a pin on the map inside Iraq / Kurdistan
             if (!($lat !== null && $lng !== null && $lat >= 29 && $lat <= 37.5 && $lng >= 38.7 && $lng <= 48.8)) throw new HttpException(422, 'repair_location');
+            // optional service radius around the shop (Admin → Settings: repair_pickup_radius_km, 0 = whole country)
+            $radius = Setting::int('repair_pickup_radius_km', 0); $sl = num(Setting::get('store_lat')); $sg = num(Setting::get('store_lng'));
+            if ($radius > 0 && $sl && $sg) {
+                $dLat = deg2rad($lat - $sl); $dLng = deg2rad($lng - $sg);
+                $km = 6371 * 2 * asin(sqrt(sin($dLat / 2) ** 2 + cos(deg2rad($sl)) * cos(deg2rad($lat)) * sin($dLng / 2) ** 2));
+                if ($km > $radius) throw new HttpException(422, 'repair_location');
+            }
             $lat = round($lat * 1e6) / 1e6; $lng = round($lng * 1e6) / 1e6;
             $acc = isset($b['loc_accuracy']) && $b['loc_accuracy'] !== '' ? min(max(toint($b['loc_accuracy']), 0), 100000) : null;
         }
         $code = self::newCode();
-        $id = self::tx(function () use ($user, $b, $code, $brand, $model, $q, $opt, $method, $appointment, $city, $address, $lat, $lng, $acc) {
+        // one booking per slot at a time: a named MySQL lock around "is there room?" + insert (no double booking)
+        $lockName = $appointment ? 'rp_slot:' . sha1($appointment) : null;
+        if ($lockName && (int)self::val('SELECT GET_LOCK(?, 5)', [$lockName]) !== 1) throw new HttpException(409, 'repair_slot');
+        try {
+        if ($appointment) {
+            $slot = null; foreach (self::slots(substr($appointment, 0, 10)) as $x) if ($x['slot'] === $appointment) $slot = $x;
+            if (!$slot || $slot['free'] < 1) throw new HttpException(409, 'repair_slot');
+        }
+        $id = self::tx(function () use ($user, $b, $code, $brand, $model, $q, $opt, $method, $appointment, $city, $address, $lat, $lng, $acc, $phone) {
             self::run('INSERT INTO repairs(code, user_id, customer_name, phone, brand, model, service_id, service_label, quality, quoted_price, pickup_fee, warranty_days, method, appointment, city, address, imei, problem, lat, lng, loc_accuracy, pickup_note, created_at, updated_at)
                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,UTC_TIMESTAMP(),UTC_TIMESTAMP())',
-                [$code, $user['id'], tostr($b['name'] ?? '', 80) ?: $user['name'], norm_phone($b['phone'] ?? '') ?: $user['phone'], $brand, $model,
+                [$code, $user['id'], tostr($b['name'] ?? '', 80) ?: $user['name'], $phone, $brand, $model,
                  $q['service']['id'], $q['service']['name_ku'], $opt['quality'], $opt['price'], $method === 'pickup' ? Setting::int('repair_pickup_fee') : 0, $opt['warranty_days'],
                  $method, $appointment, $city, $address, tostr($b['imei'] ?? '', 20) ?: null, tostr($b['problem'] ?? '', 1000) ?: null, $lat, $lng, $acc,
                  $method === 'pickup' ? (tostr($b['pickup_note'] ?? '', 300) ?: null) : null]);
@@ -126,6 +153,7 @@ final class Repair extends Model
             self::event($rid, 'booked', null, $user['name']);
             return $rid;
         });
+        } finally { if ($lockName) self::val('SELECT RELEASE_LOCK(?)', [$lockName]); }
         return self::find($id);
     }
 
@@ -150,6 +178,8 @@ final class Repair extends Model
         if ($body === '') throw new HttpException(422, 'invalid_input', ['fields' => ['body']]);
         if ($author === 'customer' && (int)self::val("SELECT COUNT(*) FROM repair_comments WHERE repair_id = ? AND author = 'customer' AND created_at > UTC_TIMESTAMP() - INTERVAL 1 HOUR", [$r['id']]) >= 20) throw new HttpException(429, 'too_many_attempts');
         self::run('INSERT INTO repair_comments(repair_id, author, name, body, created_at) VALUES(?, ?, ?, ?, UTC_TIMESTAMP())', [$r['id'], $author, $name, $body]);
+        // a staff reply shows as "new reply" for the customer until they open the repair
+        if ($author === 'staff') self::run('UPDATE repairs SET unread_reply = 1 WHERE id = ?', [$r['id']]);
     }
 
     public static function warranty(string $code): ?array
@@ -161,20 +191,43 @@ final class Repair extends Model
     }
 
     // ---------- admin ----------
-    public static function adminList(string $status, string $q): array
+    /** Services, events and comments for many repairs in 3 queries. */
+    public static function preload(array $rows): array
+    {
+        $ids = array_column($rows, 'id'); $sids = array_values(array_unique(array_filter(array_column($rows, 'service_id'))));
+        $pre = ['services' => [], 'events' => [], 'comments' => []];
+        if ($sids) foreach (self::all('SELECT id, name_ku, name_ar, name_en FROM repair_services WHERE id IN (' . self::marks($sids) . ')', $sids) as $s) { $pre['services'][$s['id']] = ['name_ku' => $s['name_ku'], 'name_ar' => $s['name_ar'], 'name_en' => $s['name_en']]; }
+        if ($ids) {
+            foreach (self::all('SELECT repair_id, status, note, created_at FROM repair_events WHERE repair_id IN (' . self::marks($ids) . ') ORDER BY id', $ids) as $e) { $rid = $e['repair_id']; unset($e['repair_id']); $pre['events'][$rid][] = $e; }
+            foreach (self::all('SELECT id, repair_id, author, name, body, created_at FROM repair_comments WHERE repair_id IN (' . self::marks($ids) . ') ORDER BY id', $ids) as $c) { $rid = $c['repair_id']; unset($c['repair_id']); $pre['comments'][$rid][] = $c; }
+        }
+        return $pre;
+    }
+
+    /** Admin list: paged, related rows batch-loaded, earlier warranty repairs for the same IMEI in one query. */
+    public static function adminList(string $status, string $q, int $page = 1, int $limit = 50): array
     {
         $where = []; $p = [];
         if (in_array($status, self::STATUSES, true)) { $where[] = 'status = ?'; $p[] = $status; }
         elseif ($status === 'open') $where[] = "status NOT IN ('delivered', 'cancelled')";
-        if ($q !== '') { $where[] = '(code LIKE ? OR phone LIKE ? OR customer_name LIKE ? OR imei LIKE ?)'; array_push($p, "%$q%", "%$q%", "%$q%", "%$q%"); }
-        $rows = self::all('SELECT * FROM repairs ' . ($where ? 'WHERE ' . implode(' AND ', $where) : '') . " ORDER BY CASE WHEN status IN ('delivered','cancelled') THEN 1 ELSE 0 END, COALESCE(appointment, created_at) LIMIT 300", $p);
+        if ($q !== '') { $where[] = '(code LIKE ? OR phone LIKE ? OR customer_name LIKE ? OR imei LIKE ?)'; array_push($p, "%$q%", '%' . (norm_phone($q) ?: $q) . '%', "%$q%", "%$q%"); }
+        $w = $where ? 'WHERE ' . implode(' AND ', $where) : '';
+        $total = (int)self::val("SELECT COUNT(*) FROM repairs $w", $p);
+        $offset = ($page - 1) * $limit;
+        $rows = self::all("SELECT * FROM repairs $w ORDER BY CASE WHEN status IN ('delivered','cancelled') THEN 1 ELSE 0 END, COALESCE(appointment, created_at) LIMIT $limit OFFSET $offset", $p);
         $today = substr(self::iraqNow(), 0, 10);
-        return array_map(function ($r) use ($today) {
-            $prior = $r['imei'] ? self::one("SELECT code, service_label, warranty_until FROM repairs WHERE imei = ? AND id != ? AND status = 'delivered' AND warranty_until >= ?", [$r['imei'], $r['id'], $today]) : null;
-            $o = self::out($r, false) + ['warranty_claim' => $prior];
+        $pre = self::preload($rows);
+        $imeis = array_values(array_unique(array_filter(array_column($rows, 'imei'))));
+        $prior = [];
+        if ($imeis) foreach (self::all("SELECT id, imei, code, service_label, warranty_until FROM repairs WHERE status = 'delivered' AND warranty_until >= ? AND imei IN (" . self::marks($imeis) . ') ORDER BY id DESC', array_merge([$today], $imeis)) as $x) $prior[$x['imei']][] = $x;
+        $items = array_map(function ($r) use ($pre, $prior) {
+            $claim = null;
+            foreach ($prior[$r['imei']] ?? [] as $x) if ((int)$x['id'] !== (int)$r['id']) { $claim = ['code' => $x['code'], 'service_label' => $x['service_label'], 'warranty_until' => $x['warranty_until']]; break; }
+            $o = self::out($r, false, $pre) + ['warranty_claim' => $claim];
             $o['awaiting_reply'] = $o['comments'] && end($o['comments'])['author'] === 'customer';
             return $o;
         }, $rows);
+        return \App\Core\Paginator::result($items, $total, $page, $limit);
     }
 
     public static function update(array $r, array $b, string $by): string
@@ -201,7 +254,7 @@ final class Repair extends Model
         $price = max(0, toint($price)); $note = tostr($note, 300);
         if (!$price || $note === '') throw new HttpException(422, 'invalid_input', ['fields' => !$price ? ['price'] : ['note']]);
         self::tx(function () use ($r, $price, $note, $by) {
-            self::run("UPDATE repairs SET extra_price = ?, extra_note = ?, extra_status = 'pending', status = 'awaiting_approval', updated_at = UTC_TIMESTAMP() WHERE id = ?", [$price, $note, $r['id']]);
+            self::run("UPDATE repairs SET extra_price = ?, extra_note = ?, extra_status = 'pending', status = 'awaiting_approval', unread_reply = 1, updated_at = UTC_TIMESTAMP() WHERE id = ?", [$price, $note, $r['id']]);
             self::event((int)$r['id'], 'awaiting_approval', "+$price: $note", $by);
         });
         return $price;

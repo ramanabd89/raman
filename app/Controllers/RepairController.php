@@ -30,8 +30,18 @@ final class RepairController extends Controller
         TelegramService::newRepair($r);
         return Repair::out($r);
     }
-    public function list(): array { return array_map(fn($r) => Repair::out($r), Model::all('SELECT * FROM repairs WHERE user_id = ? ORDER BY id DESC', [$this->uid()])); }
-    public function show(): array { return Repair::out(Repair::ofUser($this->req->param('code'), $this->uid())); }
+    public function list(): array
+    {
+        $rows = Model::all('SELECT * FROM repairs WHERE user_id = ? ORDER BY id DESC LIMIT 100', [$this->uid()]);
+        $pre = Repair::preload($rows);
+        return array_map(fn($r) => Repair::out($r, true, $pre), $rows);
+    }
+    public function show(): array
+    {
+        $r = Repair::ofUser($this->req->param('code'), $this->uid());
+        if ((int)$r['unread_reply']) Model::run('UPDATE repairs SET unread_reply = 0 WHERE id = ?', [$r['id']]); // the customer has now seen the reply
+        return Repair::out($r);
+    }
 
     public function decision(): array
     {

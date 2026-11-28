@@ -11,7 +11,7 @@ final class Product extends Model
     public const VARIANT_COUNT = '(SELECT COUNT(*) FROM product_variants v WHERE v.product_id = p.id) AS variant_count';
     public const FIELDS = ['category_id', 'name_ku', 'name_ar', 'name_en', 'desc_ku', 'desc_ar', 'desc_en', 'brand', 'price', 'old_price', 'stock', 'image', 'images',
         'featured', 'trending', 'flash_sale', 'active', 'usd_priced', 'price_usd', 'old_price_usd', 'cost_price', 'specs', 'bundle_ids', 'attrs', 'video_url', 'slug',
-        'is_used', 'condition_grade', 'battery_health', 'has_box', 'has_charger', 'used_warranty_days', 'cosmetic_notes_ku', 'cosmetic_notes_ar', 'cosmetic_notes_en', 'model_code'];
+        'is_used', 'condition_grade', 'battery_health', 'has_box', 'has_charger', 'used_warranty_days', 'cosmetic_notes_ku', 'cosmetic_notes_ar', 'cosmetic_notes_en', 'model_code', 'imei'];
     public const GRADES = ['A+', 'A', 'B', 'C'];
     /** Heavy fields left out of grids, search suggestions and other lists (the product page loads them). */
     private const HEAVY = ['desc_ku', 'desc_ar', 'desc_en', 'specs', 'images', 'cosmetic_notes_ku', 'cosmetic_notes_ar', 'cosmetic_notes_en', 'video_url', 'bundle_ids', 'search_text'];
@@ -101,6 +101,13 @@ final class Product extends Model
         return array_map(fn($p) => $admin ? self::out($p, true) : self::slim($p), $rows);
     }
 
+    /** How many products match (for paging). */
+    public static function count(array $q, bool $admin = false): int
+    {
+        [$where, $params] = self::where($q, $admin, true);
+        return (int)self::val("SELECT COUNT(*) FROM products p $where", $params);
+    }
+
     /** Filter options computed in SQL over ALL matching products (category / search), not a sample. */
     public static function facets(array $q): array
     {
@@ -139,8 +146,11 @@ final class Product extends Model
     {
         $vs = self::variants($pid);
         if (!$vs) return;
-        $c = $vs[0]; foreach ($vs as $v) if ($v['price'] < $c['price']) $c = $v;
-        self::run('UPDATE products SET price = ?, old_price = ?, stock = ? WHERE id = ?', [$c['price'], $c['old_price'], array_sum(array_column($vs, 'stock')), $pid]);
+        // the card shows the cheapest variant (in-stock ones first); its old price only when it is a real discount
+        $pick = array_values(array_filter($vs, fn($v) => $v['stock'] > 0)) ?: $vs;
+        $c = $pick[0]; foreach ($pick as $v) if ($v['price'] < $c['price']) $c = $v;
+        $old = $c['old_price'] !== null && $c['old_price'] > $c['price'] ? $c['old_price'] : null;
+        self::run('UPDATE products SET price = ?, old_price = ?, stock = ? WHERE id = ?', [$c['price'], $old, array_sum(array_column($vs, 'stock')), $pid]);
     }
 
     // ---------------- search index + slugs ----------------
@@ -167,6 +177,7 @@ final class Product extends Model
                 self::run('UPDATE product_variants SET price = ?, old_price = ? WHERE id = ?', [self::toIqd($v['price_usd']) ?: 0, self::toIqd($v['old_price_usd']), $v['id']]);
             self::syncFromVariants((int)$p['id']);
         }
+        if ($ps) \App\Services\CacheService::forget('catalog', 'sitemap'); // whoever called it, the shop shows the new prices
         return count($ps);
     }
 
@@ -274,7 +285,7 @@ final class Product extends Model
         if (count($list) < 3) {
             $more = self::all('SELECT p.*, ' . self::VARIANT_COUNT . ' FROM products p WHERE p.active = 1 AND p.stock > 0 AND p.id != ? AND p.price < ?
                 AND (p.category_id IS NULL OR p.category_id NOT IN (SELECT id FROM categories WHERE id = ? OR parent_id <=> (SELECT parent_id FROM categories WHERE id = ?)))
-                ORDER BY p.sold DESC LIMIT 30', [$p['id'], max($p['price'] * 0.5, 50000), $p['category_id'] ?? 0, $p['category_id'] ?? 0]);
+                ORDER BY p.sold DESC LIMIT 30', [$p['id'], max($p['price'] * 0.5, Setting::int('bundle_fallback_max_price', 50000)), $p['category_id'] ?? 0, $p['category_id'] ?? 0]);
             foreach ($more as $x) if ($fits($x) && !($isPhone && self::isPhone($x)) && !$has($list, $x)) $list[] = $x;
         }
         $list = array_values(array_filter($list, fn($x) => $x['id'] !== $p['id']));
@@ -329,6 +340,7 @@ final class Product extends Model
         $v['used_warranty_days'] = $used ? max(0, min(730, toint($b['used_warranty_days'] ?? 0))) : 0;
         foreach (['ku', 'ar', 'en'] as $l) $v["cosmetic_notes_$l"] = $used ? (tostr($b["cosmetic_notes_$l"] ?? '', 1000) ?: null) : null;
         if ($used && !$v['condition_grade']) throw new HttpException(422, 'invalid_input', ['fields' => ['condition_grade']]);
+        $v['imei'] = $used && !empty($b['imei']) ? (preg_replace('/[^\dA-Za-z]/', '', tostr($b['imei'], 32)) ?: null) : null;
         $code = strtoupper(preg_replace('/[^A-Za-z0-9\- \/]/', '', tostr($b['model_code'] ?? '', 60)));
         $v['model_code'] = trim($code) !== '' ? trim($code) : null;
         $v['compatible_models'] = [];
@@ -349,16 +361,23 @@ final class Product extends Model
         foreach (array_slice(is_array($b['variants'] ?? null) ? $b['variants'] : [], 0, 30) as $i => $x) {
             $pu = $v['usd_priced'] ? ($usd($x['price'] ?? 0) ?: null) : null;
             $opu = $v['usd_priced'] ? ($usd($x['old_price'] ?? 0) ?: null) : null;
+            if (!is_array($x)) throw new HttpException(422, 'invalid_input', ['fields' => ['variants']]);
             $row = ['id' => !empty($x['id']) ? toint($x['id']) : null, 'label' => tostr($x['label'] ?? '', 80), 'sku' => tostr($x['sku'] ?? '', 60) ?: null,
                 'price' => $v['usd_priced'] ? (self::toIqd($pu) ?: 0) : max(0, toint($x['price'] ?? 0)),
                 'old_price' => $v['usd_priced'] ? self::toIqd($opu) : (!empty($x['old_price']) ? max(0, toint($x['old_price'])) : null),
                 'price_usd' => $pu, 'old_price_usd' => $opu, 'stock' => max(0, toint($x['stock'] ?? 0)), 'sort' => $i,
                 'cost_price' => isset($x['cost_price']) && $x['cost_price'] !== '' ? max(0, toint($x['cost_price'])) : null];
-            if ($row['label'] !== '' && $row['price']) $v['variants'][] = $row;
+            // a row with only a label or only a price is a mistake: say so instead of silently dropping it
+            if ($row['label'] === '' && !$row['price'] && $row['stock'] === 0) continue; // fully empty row
+            if ($row['label'] === '' || $row['price'] <= 0) throw new HttpException(422, 'invalid_input', ['fields' => ['variants'], 'row' => $i + 1]);
+            if ($row['old_price'] !== null && $row['old_price'] <= $row['price']) { $row['old_price'] = null; $row['old_price_usd'] = null; }
+            $v['variants'][] = $row;
         }
         $all = [$v['price_usd'], $v['old_price_usd']]; foreach ($v['variants'] as $x) array_push($all, $x['price_usd'], $x['old_price_usd']);
         if ($v['usd_priced'] && max(array_map(fn($x) => (float)($x ?? 0), $all)) > 50000) throw new HttpException(422, 'usd_price_too_high');
         if ($v['variants']) { $v['price'] = min(array_column($v['variants'], 'price')); $v['stock'] = array_sum(array_column($v['variants'], 'stock')); }
+        // an "old price" that is not higher than the price would show a 0% / negative discount: drop it
+        if ($v['old_price'] !== null && $v['old_price'] <= $v['price']) { $v['old_price'] = null; $v['old_price_usd'] = null; }
         if ($v['name_ku'] === '' || !$v['price']) throw new HttpException(422, 'invalid_input', ['fields' => $v['name_ku'] === '' ? ['name_ku'] : ['price']]);
         return $v;
     }
@@ -385,9 +404,15 @@ final class Product extends Model
     public static function decorateAdmin(array $list): array
     {
         $min = Setting::int('min_profit');
+        $ids = array_column($list, 'id');
+        $tags = []; $compat = [];
+        if ($ids) {   // two queries for the whole page instead of two per product
+            foreach (self::all('SELECT product_id, tag_id FROM product_tags WHERE product_id IN (' . self::marks($ids) . ')', $ids) as $r) $tags[$r['product_id']][] = (int)$r['tag_id'];
+            foreach (self::all('SELECT product_id, label FROM product_compatibility WHERE product_id IN (' . self::marks($ids) . ') ORDER BY label', $ids) as $r) $compat[$r['product_id']][] = $r['label'];
+        }
         foreach ($list as &$p) {
-            $p['tag_ids'] = array_map('intval', array_column(self::all('SELECT tag_id FROM product_tags WHERE product_id = ?', [$p['id']]), 'tag_id'));
-            $p['compatible_models'] = self::compat((int)$p['id']);
+            $p['tag_ids'] = $tags[$p['id']] ?? [];
+            $p['compatible_models'] = $compat[$p['id']] ?? [];
             $pairs = !empty($p['variants']) ? array_map(fn($v) => [$v['price'], $v['cost_price'] ?? $p['cost_price']], $p['variants']) : [[$p['price'], $p['cost_price']]];
             $p['low_margin'] = false; foreach ($pairs as [$pr, $c]) if ($c !== null && $pr - $c < $min) $p['low_margin'] = true;
         }

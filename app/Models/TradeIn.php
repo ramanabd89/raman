@@ -8,7 +8,6 @@ use App\Core\Model;
 final class TradeIn extends Model
 {
     public const QUESTIONS = ['screen' => ['perfect', 'scratches', 'cracked'], 'body' => ['perfect', 'scratches', 'damaged'], 'battery' => ['good', 'ok', 'weak'], 'works' => ['yes', 'no'], 'box' => ['yes', 'no']];
-    private const MAX_DEDUCTION = 80; // a phone that turns on is never worth less than 20% of its base price
 
     private static function n($x) { return $x == (int)$x ? (int)$x : $x; }
 
@@ -26,9 +25,10 @@ final class TradeIn extends Model
             if ($d) $breakdown[] = ['q' => $q, 'a' => $a, 'pct' => self::n($d)];
             $pct += $d;
         }
-        $pct = min($pct, self::MAX_DEDUCTION);
-        $value = round($m['base_price'] * (100 - $pct)) / 100;     // integer maths: no 5,000 IQD lost to rounding
-        $estimate = max(0, (int)(floor(($value + 1e-6) / 5000) * 5000));
+        $pct = min($pct, min(95, max(0, Setting::int('tradein_max_deduction', 80)))); // a phone that turns on keeps part of its value
+        $step = max(1, Setting::int('tradein_round_step', 5000));
+        $value = round($m['base_price'] * (100 - $pct)) / 100;     // integer maths: nothing lost to rounding
+        $estimate = max(0, (int)(floor(($value + 1e-6) / $step) * $step));
         return ['model' => $m, 'answers' => $clean, 'estimate' => $estimate, 'deduction_pct' => self::n($pct), 'breakdown' => $breakdown, 'label' => "{$m['brand']} {$m['model']} {$m['storage_gb']}GB"];
     }
 
@@ -58,7 +58,8 @@ final class TradeIn extends Model
     }
     /**
      * An accepted trade-in becomes a hidden draft "used phone" product (brand/model/storage, grade and box from the answers,
-     * price = trade-in value + 20% rounded to 5,000 IQD) for the owner to check, photograph and publish.
+     * price = trade-in value + tradein_resale_markup_pct, rounded up to tradein_round_step; IMEI and shop warranty
+     * (used_default_warranty_days) carried over) for the owner to check, photograph and publish.
      */
     public static function listAsUsed(int $id): int
     {
@@ -73,14 +74,21 @@ final class TradeIn extends Model
         $brand = (string)($t['brand'] ?? ''); $model = (string)($t['model'] ?? ''); $gb = (int)($t['storage_gb'] ?? 0);
         $name = trim($model !== '' ? ($brand !== '' && stripos($model, $brand) === false && $brand !== 'Apple' ? "$brand $model" : $model) . ($gb ? " {$gb}GB" : '') : $t['label']);
         $value = (int)($t['final_value'] ?: $t['estimate']);
-        $price = max(5000, (int)(ceil($value * 1.2 / 5000) * 5000));
+        $step = max(1, Setting::int('tradein_round_step', 5000));
+        $markup = max(0, min(300, Setting::int('tradein_resale_markup_pct', 20)));
+        $price = max($step, (int)(ceil($value * (100 + $markup) / 100 / $step) * $step));
+        $warranty = max(0, min(730, Setting::int('used_default_warranty_days', 30)));
+        $imei = $t['imei'] ? preg_replace('/[^\dA-Za-z]/', '', (string)$t['imei']) : null;
         $os = stripos($brand . $model, 'iphone') !== false || strcasecmp($brand, 'Apple') === 0 ? 'ios' : 'android';
         $cat = self::val("SELECT p.category_id FROM products p WHERE JSON_EXTRACT(p.attrs, '$.os') IS NOT NULL AND p.category_id IS NOT NULL GROUP BY p.category_id ORDER BY COUNT(*) DESC LIMIT 1");
-        return self::tx(function () use ($t, $name, $brand, $price, $value, $grade, $battery, $a, $gb, $os, $cat) {
-            self::run('INSERT INTO products(category_id, name_ku, name_ar, name_en, brand, price, stock, active, cost_price, attrs, is_used, condition_grade, battery_health, has_box, has_charger, used_warranty_days, created_at)
-                VALUES(?,?,?,?,?,?,1,0,?,?,1,?,?,?,?,30,UTC_TIMESTAMP())',
-                [$cat ?: null, $name, $name, $name, $brand ?: null, $price, $value, json_enc(['os' => $os, 'tier' => 'mid', 'storage' => $gb]), $grade, $battery,
-                    ($a['box'] ?? '') === 'yes' ? 1 : 0, ($a['box'] ?? '') === 'yes' ? 1 : 0]);
+        return self::tx(function () use ($t, $name, $brand, $price, $value, $grade, $battery, $a, $gb, $os, $cat, $warranty, $imei) {
+            $specs = $imei ? [['k' => 'IMEI', 'v' => $imei]] : [];
+            // every column given explicitly (strict SQL mode): no reliance on implicit defaults
+            self::run('INSERT INTO products(category_id, name_ku, name_ar, name_en, desc_ku, desc_ar, desc_en, brand, price, old_price, stock, image, images, featured, trending, flash_sale, sold, active,
+                cost_price, specs, bundle_ids, attrs, slug, is_used, condition_grade, battery_health, has_box, has_charger, used_warranty_days, imei, created_at)
+                VALUES(?,?,?,?,?,?,?,?,?,NULL,1,?,?,0,0,0,0,0,?,?,?,?,?,1,?,?,?,?,?,?,UTC_TIMESTAMP())',
+                [$cat ?: null, $name, $name, $name, '', '', '', $brand ?: null, $price, '', '[]', $value, json_enc($specs), '[]', json_enc(['os' => $os, 'tier' => 'mid', 'storage' => $gb]),
+                    slugify($name) ?: null, $grade, $battery, ($a['box'] ?? '') === 'yes' ? 1 : 0, ($a['box'] ?? '') === 'yes' ? 1 : 0, $warranty, $imei]);
             $pid = self::lastId();
             self::run('UPDATE tradeins SET listed_product_id = ?, updated_at = UTC_TIMESTAMP() WHERE id = ?', [$pid, $t['id']]);
             Product::index($pid);

@@ -19,7 +19,7 @@ final class CartOrderController extends Controller
         $sub = Cart::subtotal($items);
         $bundle = Product::bundleDiscount(Cart::lines($items));
         try { $delivery = Order::delivery(tostr($this->in('city', ''), 60), $sub - $bundle); } catch (HttpException) { $delivery = null; }
-        return ['items' => $items, 'subtotal' => $sub, 'bundle_discount' => $bundle, 'delivery' => $delivery];
+        return ['items' => Cart::clean($items), 'subtotal' => $sub, 'bundle_discount' => $bundle, 'delivery' => $delivery];
     }
 
     public function checkCoupon(): array
@@ -27,8 +27,10 @@ final class CartOrderController extends Controller
         $keys = ["coupon:{$this->req->ip}"];
         RateLimiter::check($keys); // 15 wrong codes per 15 minutes: stops guessing
         $items = Cart::price($this->in('items', []));
-        $sub = Cart::subtotal($items) - Product::bundleDiscount(Cart::lines($items));
-        try { $r = Coupon::evaluate($this->in('code', ''), $this->req->user['id'] ?? null, $sub); }
+        $lines = Cart::lines($items);
+        $sub = Cart::subtotal($items) - Product::bundleDiscount($lines);
+        $phone = norm_phone($this->in('phone', '') ?: ($this->req->user['phone'] ?? ''));
+        try { $r = Coupon::evaluate($this->in('code', ''), $this->req->user['id'] ?? null, $sub, ['phone' => $phone, 'lines' => $lines]); }
         catch (HttpException $e) { if ($e->errCode === 'coupon_invalid') RateLimiter::hit($keys); throw $e; }
         return ['code' => $r['coupon']['code'], 'type' => $r['coupon']['type'], 'value' => $r['coupon']['value'], 'discount' => $r['discount']];
     }

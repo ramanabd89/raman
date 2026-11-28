@@ -87,7 +87,7 @@ INSERT IGNORE INTO `settings` (`key`, `value`) VALUES
   ('backup_keep_days', '14'), ('tradein_round_step', '5000'), ('tradein_max_deduction', '80'), ('tradein_resale_markup_pct', '20'),
   ('used_default_warranty_days', '30'), ('max_cart_items', '50'), ('max_item_qty', '99'), ('bundle_fallback_max_price', '50000'),
   ('search_synonyms', '[]'), ('used_enabled', '1'), ('accessories_enabled', '1'), ('max_addresses', '15'), ('repair_booking_days', '30'),
-  ('notify_repair_reply_sms', '0'), ('rl_otp_ip', '30'), ('rl_otp_phone', '8'), ('rl_auth_fail', '10'), ('rl_suggest_min', '60'), ('rl_warranty', '30'),
+  ('repair_pickup_radius_km', '0'), ('rl_otp_ip', '30'), ('rl_otp_phone', '8'), ('rl_auth_fail', '10'), ('rl_suggest_min', '60'), ('rl_warranty', '30'),
   ('cache_max_files', '500');
 INSERT IGNORE INTO `settings` (`key`, `value`) SELECT 'referral_reward_value', `value` FROM `settings` WHERE `key` = 'referral_reward';
 INSERT IGNORE INTO `settings` (`key`, `value`) VALUES ('referral_reward_value', '5000');

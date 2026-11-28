@@ -9,7 +9,11 @@ final class Expense extends Model
 {
     public const CATEGORIES = ['rent', 'salaries', 'ads', 'delivery', 'utilities', 'stock_purchase', 'other'];
 
-    public static function month(string $m): array { return self::all('SELECT * FROM expenses WHERE SUBSTR(date, 1, 7) = ? ORDER BY date DESC, id DESC', [$m]); }
+    public static function month(string $m): array
+    {
+        $start = "$m-01"; $end = date('Y-m-d', strtotime("$start +1 month"));
+        return self::all('SELECT * FROM expenses WHERE date >= ? AND date < ? ORDER BY date DESC, id DESC', [$start, $end]);
+    }
     public static function find(int $id): ?array { return self::one('SELECT * FROM expenses WHERE id = ?', [$id]); }
     public static function add(array $b, string $by): int
     {
@@ -28,13 +32,14 @@ final class Expense extends Model
      */
     public static function profit(string $from, string $to, string $label): array
     {
-        $range = [$from . ' 00:00:00', $to . ' 23:59:59'];
-        $o = self::one("SELECT COUNT(*) orders, COALESCE(SUM(subtotal - discount - bundle_discount), 0) sales, COALESCE(SUM(wallet_used), 0) wallet, COALESCE(SUM(delivery_fee), 0) delivery, COALESCE(SUM(bundle_discount), 0) bundle
-            FROM orders WHERE status = 'delivered' AND updated_at BETWEEN ? AND ?", $range);
-        $c = self::one("SELECT COALESCE(SUM(CASE WHEN oi.cost IS NOT NULL THEN oi.cost * oi.qty END), 0) cogs, COALESCE(SUM(CASE WHEN oi.cost IS NULL THEN 1 END), 0) missing
-            FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE o.status = 'delivered' AND o.updated_at BETWEEN ? AND ?", $range);
+        // Baghdad calendar days → UTC [start, end) on the indexed, never-changing delivered_at (not updated_at)
+        $range = baghdad_range($from, $to);
+        $o = self::ints(self::one("SELECT COUNT(*) orders, COALESCE(SUM(subtotal - discount - bundle_discount), 0) sales, COALESCE(SUM(wallet_used), 0) wallet, COALESCE(SUM(delivery_fee), 0) delivery, COALESCE(SUM(bundle_discount), 0) bundle
+            FROM orders WHERE status = 'delivered' AND delivered_at >= ? AND delivered_at < ?", $range), ['sales', 'wallet', 'delivery', 'bundle']);
+        $c = self::ints(self::one("SELECT COALESCE(SUM(CASE WHEN oi.cost IS NOT NULL THEN oi.cost * oi.qty END), 0) cogs, COALESCE(SUM(CASE WHEN oi.cost IS NULL THEN 1 END), 0) missing
+            FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE o.status = 'delivered' AND o.delivered_at >= ? AND o.delivered_at < ?", $range), ['cogs', 'missing']);
         $ex = (int)self::val('SELECT COALESCE(SUM(amount), 0) FROM expenses WHERE date BETWEEN ? AND ?', [$from, $to]);
-        $rp = self::one("SELECT COUNT(*) n, COALESCE(SUM(COALESCE(final_price, quoted_price + approved_extra)), 0) revenue, COALESCE(SUM(parts_cost), 0) parts FROM repairs WHERE status = 'delivered' AND updated_at BETWEEN ? AND ?", $range);
+        $rp = self::ints(self::one("SELECT COUNT(*) n, COALESCE(SUM(COALESCE(final_price, quoted_price + approved_extra)), 0) revenue, COALESCE(SUM(parts_cost), 0) parts FROM repairs WHERE status = 'delivered' AND updated_at >= ? AND updated_at < ?", $range), ['revenue', 'parts']);
         $byCat = array_map(fn($r) => ['category' => $r['category'], 'amount' => (int)$r['amount']], self::all('SELECT category, SUM(amount) amount FROM expenses WHERE date BETWEEN ? AND ? GROUP BY category ORDER BY 2 DESC', [$from, $to]));
         $sales = (int)$o['sales']; $cogs = (int)$c['cogs']; $wallet = (int)$o['wallet'];
         return ['month' => $label, 'from' => $from, 'to' => $to, 'orders' => (int)$o['orders'], 'sales' => $sales, 'bundle_discount' => (int)$o['bundle'], 'delivery' => (int)$o['delivery'], 'wallet' => $wallet,

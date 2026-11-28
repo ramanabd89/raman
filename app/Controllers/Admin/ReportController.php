@@ -17,7 +17,7 @@ final class ReportController extends Controller
             return [Expense::profit($from, $to, "$from → $to")];
         }
         $months = min(max(toint($this->qs('months', 6), 6), 1), 24);
-        $out = []; $y = (int)gmdate('Y'); $m = (int)gmdate('n');
+        $out = []; [$y, $m] = array_map('intval', explode('-', substr(baghdad_today(), 0, 7)));
         for ($i = 0; $i < $months; $i++) {
             $t = gmmktime(0, 0, 0, $m - $i, 1, $y);
             $out[] = Expense::profit(gmdate('Y-m-01', $t), gmdate('Y-m-t', $t), gmdate('Y-m', $t));
