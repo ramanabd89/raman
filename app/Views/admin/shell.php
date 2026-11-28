@@ -1,5 +1,8 @@
-<?php use App\Core\Url; ?><!doctype html>
-<html lang="ar" dir="rtl">
+<?php use App\Core\Url;
+// the panel language is known before the page draws (cookie set by the language buttons): no left/right flash
+$al = in_array($_COOKIE['rp_adm_lang'] ?? '', ['ar', 'ku', 'en'], true) ? $_COOKIE['rp_adm_lang'] : (in_array($_COOKIE['rp_lang'] ?? '', ['ar', 'ku', 'en'], true) ? $_COOKIE['rp_lang'] : 'ar');
+?><!doctype html>
+<html lang="<?= ['ar' => 'ar', 'ku' => 'ckb', 'en' => 'en'][$al] ?>" dir="<?= $al === 'en' ? 'ltr' : 'rtl' ?>" data-adm-lang="<?= e($al) ?>">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">

@@ -20,7 +20,7 @@ final class AuthController extends Controller
     private function phone(): string
     {
         $p = norm_phone($this->in('phone', ''));
-        if (!is_valid_phone($p)) throw new HttpException(422, 'invalid_input', ['fields' => ['phone']]);
+        if (!is_valid_phone($p)) throw new HttpException(422, strlen(preg_replace('/\D/', '', $p)) >= 7 ? 'phone_not_allowed' : 'invalid_input', ['fields' => ['phone']]);
         return $p;
     }
 

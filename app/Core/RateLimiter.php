@@ -13,7 +13,7 @@ use App\Models\Setting;
 final class RateLimiter
 {
     public const WINDOW_MS = 15 * 60 * 1000;
-    private const DEFAULTS = ['ip' => 30, 'net' => 120, 'phone' => 8, 'fail' => 10, 'failnet' => 40, 'otpreq' => 10, 'otpnet' => 40,
+    private const DEFAULTS = ['ip' => 30, 'net' => 120, 'phone' => 8, 'fail' => 30, 'failnet' => 120, 'otpreq' => 10, 'otpnet' => 40,
         'coupon' => 15, 'revup' => 12, 'otpiq_test' => 5, 'ticket' => 6, 'addr' => 20];
     /** which setting overrides which bucket ("net" buckets are 4× their single-address bucket) */
     private const SETTING = ['ip' => 'rl_otp_ip', 'phone' => 'rl_otp_phone', 'fail' => 'rl_auth_fail', 'otpreq' => 'rl_otp_ip'];

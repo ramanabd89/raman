@@ -5,6 +5,15 @@
   const root = $('#root');
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmt = (n) => Number(n || 0).toLocaleString('en-US');
+  // ---------- paging for long admin lists ({items, total, page, pages}) ----------
+  const PAGE = {};
+  const pg = (k) => `page=${PAGE[k] || 1}`;
+  function pager(c, k, r, reload) {
+    if (!r || !r.pages || r.pages <= 1) return;
+    const cur = r.page;
+    c.insertAdjacentHTML('beforeend', `<div class="pager"><button class="sm-btn" data-pg="${cur - 1}" ${cur <= 1 ? 'disabled' : ''}>‹ السابق</button><span class="muted num">${cur} / ${r.pages} · ${fmt(r.total)}</span><button class="sm-btn" data-pg="${cur + 1}" ${cur >= r.pages ? 'disabled' : ''}>التالي ›</button></div>`);
+    c.querySelectorAll('.pager [data-pg]').forEach((b) => b.onclick = () => { PAGE[k] = Number(b.dataset.pg); reload(); window.scrollTo(0, 0); });
+  }
   const fmtBytes = (b) => (b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.ceil((b || 0) / 1024)} KB`);
   const BASE = (document.querySelector('meta[name="rp-base"]') || {}).content || '/';
   const abs = (u) => (/^\/(uploads|img)\//.test(u) ? BASE + u.slice(1) : u);
@@ -29,6 +38,8 @@
     if (method !== 'GET') headers['X-CSRF-Token'] = cookie('rp_csrf');
     const res = await fetch(`${BASE}api${path}`, { method, headers, credentials: 'same-origin', body: opts.body instanceof FormData ? opts.body : opts.body ? JSON.stringify(opts.body) : undefined });
     const data = await res.json().catch(() => ({}));
+    // an idle tab may hold an expired CSRF cookie: fetch a fresh one and try once more
+    if (res.status === 403 && data.error === 'csrf_failed' && !opts._retried) { await fetch(`${BASE}api/csrf`, { credentials: 'same-origin' }).catch(() => {}); return api(path, { ...opts, _retried: true }); }
     if (res.status === 401 || res.status === 403) { if (path !== '/auth/login') { showLogin(ERR[data.error] || ''); } }
     if (!res.ok) { const e = new Error(ERR[data.error] || data.error || 'خطأ'); e.code = data.error; throw e; }
     return data;
@@ -36,8 +47,9 @@
   let tt;
   function toast(m) { const el = $('#toast'); el.textContent = m; el.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => el.classList.remove('show'), 2200); }
 
-  async function upload(file) {
-    const fd = new FormData(); fd.append('file', file);
+  // purpose 'cover' (product main photo, banner, category) also makes the link-preview image
+  async function upload(file, purpose = 'photo') {
+    const fd = new FormData(); fd.append('file', file); fd.append('purpose', purpose);
     return (await api('/admin/upload', { method: 'POST', body: fd })).url;
   }
 
@@ -126,7 +138,7 @@
     m.querySelectorAll('[data-upload]').forEach((inp) => inp.addEventListener('change', async () => {
       if (!inp.files[0]) return;
       try {
-        const url = await upload(inp.files[0]);
+        const url = await upload(inp.files[0], 'cover');
         const n = inp.dataset.upload;
         m.querySelector(`[name="${n}"]`).value = url;
         const pv = m.querySelector(`[data-preview="${n}"]`); if (pv) pv.src = url;
@@ -143,12 +155,14 @@
       default_password: ['🔴', 'كلمة مرور المدير هي الافتراضية admin123', 'غيّرها فوراً من المتجر: الملف الشخصي ← تغيير الرقم والاسم.', '/#/edit-profile'],
       no_2fa: ['🔴', 'التحقق بخطوتين غير مفعّل لحسابك', 'فعّله من صفحة الأمان — يحمي المتجر حتى لو سُرقت كلمة المرور.', '#/security'],
       sms_console: ['🟠', 'رسائل التحقق في وضع التجربة', 'الرمز يظهر على الشاشة ولا يصل للزبون. اربط واتساب أو SMS (راجع README).', ''],
-      no_telegram: ['🟠', 'إشعارات الطلبات على تيليجرام غير مفعّلة', 'لن تعرف بالطلب الجديد إلا إذا فتحت اللوحة (راجع README: TELEGRAM_BOT_TOKEN).', ''],
+      no_telegram: ['🟠', 'إشعارات الطلبات على تيليجرام غير مفعّلة', 'لن تعرف بالطلب الجديد إلا إذا فتحت اللوحة. فعّلها من الإعدادات.', '#/settings'],
+      otp_test_mode: ['🔴', 'وضع التجربة لرسائل التحقق شغّال', 'الرمز يظهر على الشاشة لأي شخص — أطفئه من الإعدادات قبل الافتتاح.', '#/settings'],
+      no_cron: ['🟠', 'المهام اليومية (Cron) غير مفعّلة', 'النسخ الاحتياطي اليومي يحتاج Cron في Hostinger. انسخ الأمر من الإعدادات.', '#/settings'],
     };
     const warnHtml = (s.warnings || []).length ? `<div class="card panel warn-box"><h3>قبل الافتتاح — يحتاج انتباهك</h3>${s.warnings.map((w) => { const [ic, t, d, link] = W[w] || ['⚠️', w, '', '']; return `<div class="warn-row"><span>${ic}</span><div><b>${t}</b><div class="muted">${d}</div></div>${link ? `<a class="sm-btn primary" href="${link}">إصلاح</a>` : ''}</div>`; }).join('')}</div>` : '';
     c.innerHTML = warnHtml + `
       <div class="kpis">
-        <div class="card kpi"><div class="lbl">المبيعات (طلبات مُسلّمة)</div><div class="val num">${fmt(s.revenue)} <small>د.ع</small></div></div>
+        ${s.finance ? `<div class="card kpi"><div class="lbl">المبيعات (طلبات مُسلّمة)</div><div class="val num">${fmt(s.revenue)} <small>د.ع</small></div><div class="muted" style="font-size:12px">اليوم: ${fmt(s.revenue_today)}</div></div>` : ''}
         <div class="card kpi"><div class="lbl">كل الطلبات</div><div class="val num">${s.orders}</div></div>
         <div class="card kpi"><div class="lbl">بانتظار المراجعة</div><div class="val num" style="color:var(--brand)">${s.pending}</div></div>
         <div class="card kpi"><div class="lbl">طلبات اليوم</div><div class="val num">${s.today}</div></div>
@@ -192,8 +206,7 @@
       catch (e) { toast(e.message); reload(); }
     }));
     c.querySelectorAll('[data-view-order]').forEach((b) => b.addEventListener('click', async () => {
-      const all = await api('/admin/orders');
-      const o = all.find((x) => x.id === Number(b.dataset.viewOrder)); if (!o) return;
+      const o = (await api(`/admin/orders?id=${Number(b.dataset.viewOrder)}`)).items[0]; if (!o) return;
       modal(`طلب #${o.id} — ${ST[o.status]}`, `
         <table class="t">
           <tr><td>الزبون</td><td><b>${esc(o.customer_name)}</b></td></tr>
@@ -230,12 +243,14 @@
       <input class="input" id="fq" placeholder="بحث بالاسم أو الرقم" value="${esc(qs.get('q') || '')}">`);
     const load = async () => {
       const p = new URLSearchParams({ status: $('#fs').value, q: $('#fq').value });
-      lastOrders = await api(`/admin/orders?${p}`);
+      const r = await api(`/admin/orders?${p}&${pg('orders')}`);
+      lastOrders = r.items;
       c.innerHTML = `<div class="card panel">${ordersTable(lastOrders)}</div>`;
       bindOrderTable(c, load);
+      pager(c, 'orders', r, load);
     };
-    $('#fs').onchange = load;
-    let deb; $('#fq').oninput = () => { clearTimeout(deb); deb = setTimeout(load, 300); };
+    $('#fs').onchange = () => { PAGE.orders = 1; load(); };
+    let deb; $('#fq').oninput = () => { clearTimeout(deb); deb = setTimeout(() => { PAGE.orders = 1; load(); }, 300); };
     load();
   }
 
@@ -253,9 +268,11 @@
     const c = layout('products', 'المنتجات', `<input class="input" id="pq" placeholder="بحث..."><button class="btn btn-primary" id="addP">+ منتج جديد</button>`);
     catsCache = await api('/admin/categories');
     tagsCache = await api('/admin/tags').catch(() => []);
-    if (!productsCache.length) productsCache = await api('/admin/products').catch(() => []);
+    if (!productsCache.length) productsCache = await api('/admin/products?limit=200').then((r) => r.items).catch(() => []);
     const load = async () => {
-      const list = await api(`/admin/products?q=${encodeURIComponent($('#pq').value)}`);
+      const pr = await api(`/admin/products?q=${encodeURIComponent($('#pq').value)}&${pg('products')}`);
+      const list = pr.items;
+      setTimeout(() => pager(c, 'products', pr, load), 0);
       c.innerHTML = `<div class="card panel"><table class="t"><thead><tr><th></th><th>الاسم</th><th>القسم</th><th>السعر</th><th>المخزون</th><th>المبيعات</th><th>الحالة</th><th></th></tr></thead><tbody>
         ${list.map((p) => `<tr>
           <td><img src="${safeImg(p.image)}"></td>
@@ -585,7 +602,9 @@
   async function users() {
     const c = layout('users', 'الزبائن', '<input class="input" id="uq" placeholder="بحث بالاسم أو الرقم">');
     const load = async () => {
-      const list = await api(`/admin/users?q=${encodeURIComponent($('#uq').value)}`);
+      const ur = await api(`/admin/users?q=${encodeURIComponent($('#uq').value)}&${pg('users')}`);
+      const list = ur.items;
+      setTimeout(() => pager(c, 'users', ur, load), 0);
       c.innerHTML = `<div class="card panel"><table class="t"><thead><tr><th>#</th><th>الاسم</th><th>الموبايل</th><th>الطلبات</th><th>المحفظة (د.ع)</th><th>كود الدعوة</th><th>الحظر</th><th>تاريخ التسجيل</th></tr></thead><tbody>
         ${list.map((u) => `<tr><td class="num">${u.id}</td><td><b>${esc(u.name)}</b>${u.role !== 'customer' ? ` <span class="pill">${esc(ROLES[u.role] || u.role)}</span>` : ''}</td><td class="num"><a href="tel:${esc(u.phone)}">${esc(u.phone)}</a></td><td class="num">${u.orders}${u.cancelled ? `<br><span style="color:var(--red);font-size:12px">${u.cancelled} ملغي</span>` : ''}</td>
           <td><div class="row-actions"><input class="input sm num" style="width:110px;height:36px" type="number" min="0" value="${u.wallet}" data-wallet="${u.id}"><button class="sm-btn primary" data-save-wallet="${u.id}">حفظ</button></div></td>
@@ -634,7 +653,6 @@
         <input class="input" name="maintenance_message" value="${esc(s.maintenance_message || '')}" placeholder="نرجع قريباً — نحدّث المتجر"></div>
       ${F('delivery_fee', 'أجور التوصيل الافتراضية (د.ع)', 'number')}
       ${F('free_delivery_over', 'توصيل مجاني للطلبات فوق (د.ع) — 0 للإلغاء', 'number')}
-      ${F('referral_reward', 'مكافأة الدعوة (د.ع)', 'number')}
       ${F('max_pending_orders', 'أقصى عدد طلبات «قيد الانتظار» لكل زبون (0 = بلا حد)', 'number')}
       ${F('confirm_over', 'تنبيه «اتصل للتأكيد» للطلبات فوق (د.ع)', 'number')}
       <div class="field"><label>نهاية التخفيضات السريعة</label><input class="input" type="datetime-local" name="flash_sale_end" value="${toLocal(s.flash_sale_end)}"></div>
@@ -667,10 +685,52 @@
 
       <div class="field full set-sec"><h3>🔎 محركات البحث (SEO)</h3><p class="muted">عنوان ووصف الصفحة الرئيسية لكل لغة — يظهر في Google ومعاينة الروابط.</p></div>
       ${['ku', 'ar', 'en'].map((l) => `${F(`seo_title_${l}`, `عنوان الصفحة (${l.toUpperCase()})`)}${F(`seo_description_${l}`, `الوصف (${l.toUpperCase()})`)}`).join('')}
+      <div class="field full set-sec"><h3>🧩 أقسام المتجر</h3><p class="muted">أي قسم تطفيه يختفي من القوائم والروابط.</p></div>
+      ${[['used_enabled', 'قسم المستعمل والمجدد'], ['accessories_enabled', 'إكسسوارات موبايلي']].map(([k, l]) => `<div class="field"><label>${l}</label><select class="input" name="${k}"><option value="1" ${s[k] !== '0' ? 'selected' : ''}>شغّال</option><option value="0" ${s[k] === '0' ? 'selected' : ''}>مطفأ</option></select></div>`).join('')}
+
+      <div class="field full set-sec"><h3>🎁 الدعوة والكاش باك</h3><p class="muted">المكافأة تنضاف بعد توصيل أول طلب للمدعو، وتنحسب على المبلغ المدفوع نقداً فقط (بدون المحفظة والتبديل). الحسابات اللي تشترك بنفس الرقم أو نفس الشبكة ما تاخذ مكافأة.</p></div>
+      <div class="field"><label>نظام الدعوة</label><select class="input" name="referral_enabled"><option value="1" ${s.referral_enabled !== '0' ? 'selected' : ''}>شغّال</option><option value="0" ${s.referral_enabled === '0' ? 'selected' : ''}>مطفأ</option></select></div>
+      <div class="field"><label>نوع مكافأة الداعي</label><select class="input" name="referral_reward_type"><option value="fixed" ${s.referral_reward_type !== 'percent' ? 'selected' : ''}>مبلغ ثابت (د.ع)</option><option value="percent" ${s.referral_reward_type === 'percent' ? 'selected' : ''}>نسبة % من طلب المدعو</option></select></div>
+      ${F('referral_reward_value', 'قيمة مكافأة الداعي (د.ع أو %)', 'number', 'min="0"')}
+      ${F('referral_invitee_bonus', 'هدية المدعو بعد أول طلب (د.ع) — 0 للإيقاف', 'number', 'min="0"')}
+      ${F('referral_min_order', 'أقل مبلغ مدفوع نقداً حتى تنحسب الدعوة (د.ع)', 'number', 'min="0"')}
+
+      <div class="field full set-sec"><h3>📏 الحدود والقواعد</h3></div>
+      ${[['max_cart_items', 'أقصى عدد منتجات بالسلة'], ['max_item_qty', 'أقصى كمية لكل منتج'], ['max_addresses', 'أقصى عدد عناوين لكل زبون'],
+        ['tradein_round_step', 'تقريب قيمة التبديل لأقرب (د.ع)'], ['tradein_max_deduction', 'أقصى خصم على جهاز التبديل (%)'], ['tradein_resale_markup_pct', 'ربح إعادة بيع جهاز التبديل (%)'],
+        ['used_default_warranty_days', 'ضمان المستعمل الافتراضي (يوم)'], ['bundle_fallback_max_price', 'أعلى سعر لاقتراحات «يشترونها سوية» (د.ع)'], ['repair_booking_days', 'حجز التصليح مسموح لكم يوم قدام'],
+        ['repair_pickup_radius_km', 'مسافة الاستلام من المحل (كم) — 0 لكل العراق'], ['backup_keep_days', 'عدد النسخ الاحتياطية المحفوظة (يوم)'], ['cache_max_files', 'أقصى عدد ملفات الكاش']].map(([k, l]) => F(k, l, 'number', 'min="0"')).join('')}
+
+      <div class="field full set-sec"><h3>🛡️ حدود المحاولات</h3><p class="muted">بالعراق كثير زبائن يطلعون من نفس عنوان الشبكة (4G)، فالحد على الشبكة كلها أربع أضعاف الحد على العنوان الواحد. المحاولات الناجحة ما تنحسب.</p></div>
+      ${[['rl_otp_ip', 'طلبات رمز التحقق لكل عنوان (بالساعة)'], ['rl_otp_phone', 'طلبات رمز التحقق لكل رقم (بالساعة)'], ['rl_auth_fail', 'محاولات دخول خاطئة لكل عنوان (15 دقيقة)'],
+        ['rl_suggest_min', 'بحث فوري لكل عنوان (بالدقيقة)'], ['rl_warranty', 'فحص الضمان لكل عنوان (15 دقيقة)']].map(([k, l]) => F(k, l, 'number', 'min="1"')).join('')}
+
+      <div class="field full set-sec"><h3>🔎 كلمات بحث مترادفة</h3><p class="muted">كل سطر مجموعة كلمات بنفس المعنى، مفصولة بفاصلة. مثال: <span class="num" dir="ltr">galaxy, كلكسي, گالاکسی</span></p>
+        <textarea class="input" name="search_synonyms_text" rows="4" dir="auto">${esc((() => { try { return JSON.parse(s.search_synonyms || '[]').map((g) => g.join(', ')).join('\n'); } catch { return ''; } })())}</textarea></div>
     </div><button class="btn btn-primary">حفظ الإعدادات</button></form>`;
     c.insertAdjacentHTML('beforeend', `<div class="card panel" style="max-width:820px"><h3>⚡ السرعة والكاش</h3>
       <p class="muted">المتجر يحفظ الأقسام والمنتجات والإعدادات بملفات سريعة حتى يفتح بسرعة على 4G. أي تعديل باللوحة يمسح الكاش المتعلق بيه تلقائياً.</p>
       <div class="toolbar"><span id="cacheInfo" class="muted">…</span><button type="button" class="sm-btn danger" id="cacheClear">🧹 مسح الكاش</button></div></div>`);
+    if (s.cron_url) {
+      c.insertAdjacentHTML('beforeend', `<div class="card panel" style="max-width:820px"><h3>⏰ المهام اليومية (Cron)</h3>
+        <p class="muted">بلوحة Hostinger ← Advanced ← Cron Jobs، أضف مهمة مرة باليوم (مثلاً 4 الصبح) بهذا الأمر. تسوي نسخة احتياطية وتنظف البيانات القديمة. لا تشارك الرابط مع أحد.</p>
+        <div class="toolbar"><input class="input num" dir="ltr" readonly id="cronCmd" value="${esc(s.cron_command)}" style="flex:1;min-width:0"><button type="button" class="sm-btn primary" id="cronCopy">📋 نسخ</button><button type="button" class="sm-btn" id="cronNew">🔁 مفتاح جديد</button></div>
+        <p class="muted" style="font-size:12px">آخر تشغيل: <span class="num">${esc(s.last_cron_at || '—')}</span></p></div>
+        <div class="card panel" style="max-width:820px"><h3>🗂️ الصور غير المستخدمة</h3><p class="muted">صور قديمة ما مربوطة بأي منتج أو بانر — مسحها يوفر مساحة الاستضافة.</p>
+        <div class="toolbar"><span class="muted" id="mediaInfo">…</span><button type="button" class="sm-btn danger" id="mediaClean">🧹 مسح الصور غير المستخدمة</button></div></div>`);
+      $('#cronCopy').onclick = () => { $('#cronCmd').select(); try { navigator.clipboard.writeText($('#cronCmd').value); } catch { document.execCommand('copy'); } toast('تم النسخ'); };
+      $('#cronNew').onclick = async () => {
+        if (!confirm('الرابط القديم يتوقف عن العمل. متابعة؟')) return;
+        const hex = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+        try { const ns = await api('/admin/settings', { method: 'PUT', body: { cron_secret_key: hex } }); $('#cronCmd').value = ns.cron_command; toast('تم الحفظ'); } catch (err) { toast(err.message); }
+      };
+      const showMedia = (m) => { $('#mediaInfo').textContent = `${m.count} ملف · ${fmtBytes(m.bytes)}`; };
+      api('/admin/media').then(showMedia).catch(() => { $('#mediaInfo').textContent = '—'; });
+      $('#mediaClean').onclick = async () => {
+        if (!confirm('مسح الصور غير المستخدمة نهائياً؟')) return;
+        try { const r = await api('/admin/media/clean', { method: 'POST' }); toast(`تم مسح ${r.deleted} ملف`); api('/admin/media').then(showMedia); } catch (err) { toast(err.message); }
+      };
+    }
     const showCache = (st) => { $('#cacheInfo').textContent = `${st.files} ملف · ${fmtBytes(st.bytes)}${st.writable ? '' : ' — ⚠️ مجلد storage/cache غير قابل للكتابة'}`; };
     api('/admin/cache').then(showCache).catch(() => { $('#cacheInfo').textContent = '—'; });
     $('#cacheClear').onclick = async () => {
@@ -707,6 +767,8 @@
       body.flash_sale_end = body.flash_sale_end ? new Date(body.flash_sale_end).toISOString() : '';
       body.delivery_zones = JSON.stringify(zones.filter((z) => String(z.name).trim()).map((z) => ({ name: String(z.name).trim(), fee: Number(z.fee) || 0, eta: String(z.eta || '').trim() })));
       body.maintenance_mode = e.target.maintenance_mode.checked ? '1' : '0';
+      body.search_synonyms = JSON.stringify(String(body.search_synonyms_text || '').split('\n').map((l) => l.split(/[,،]/).map((w) => w.trim()).filter(Boolean)).filter((g) => g.length >= 2));
+      delete body.search_synonyms_text;
       ['tg_new_order', 'tg_high_value', 'tg_order_cancelled', 'tg_new_repair', 'tg_repair_decision', 'tg_repair_comment', 'tg_low_stock'].forEach((k) => { body[k] = e.target[k].checked ? '1' : '0'; });
       const rateChanged = String(body.usd_rate || '') !== String(s.usd_rate || '') || String(body.usd_round) !== String(s.usd_round || '250');
       if (rateChanged && body.usd_rate && !confirm(`سيتم تحديث أسعار كل المنتجات المسعّرة بالدولار حسب ${fmt(body.usd_rate)} د.ع. متابعة؟`)) return;
@@ -738,7 +800,8 @@
     $('#addCp').onclick = () => couponForm(null, load);
     load();
   }
-  function couponForm(cp, done) {
+  async function couponForm(cp, done) {
+    if (!catsCache.length) catsCache = await api('/admin/categories').catch(() => []);
     const isNew = !cp; cp = cp || { type: 'percent', value: 10, once_per_customer: 1, active: 1, min_order: 0 };
     modal(isNew ? 'كوبون جديد' : 'تعديل الكوبون', `<form id="cpf"><div class="fgrid">
       <div class="field"><label>الكود (حروف إنجليزية وأرقام) *</label><input class="input num" dir="ltr" name="code" value="${esc(cp.code || '')}" required pattern="[A-Za-z0-9_-]{3,30}" style="text-transform:uppercase" placeholder="ALI10"></div>
@@ -751,12 +814,17 @@
       <div class="field"><label>تاريخ الانتهاء</label><input class="input" type="date" name="expires_at" value="${esc((cp.expires_at || '').slice(0, 10))}"></div>
     </div><div class="toggles">
       <label><input type="checkbox" name="once_per_customer" ${cp.once_per_customer ? 'checked' : ''}> مرة واحدة لكل زبون</label>
+      <label><input type="checkbox" name="first_order_only" ${cp.first_order_only ? 'checked' : ''}> لأول طلب فقط</label>
+      <label><input type="checkbox" name="exclude_used" ${cp.exclude_used ? 'checked' : ''}> لا يشمل الموبايلات المستعملة</label>
       <label><input type="checkbox" name="active" ${cp.active ? 'checked' : ''}> فعّال</label>
-    </div><button class="btn btn-primary btn-block">حفظ</button></form>`, (m, close) => {
+    </div>
+    <div class="field full"><label>يشمل فقط هذه الأقسام (اتركها فارغة لكل المنتجات)</label><div class="toggles" id="cpCats">${(catsCache || []).filter((x) => !x.parent_id).map((x) => `<label><input type="checkbox" data-cpcat="${x.id}" ${(cp.category_ids || []).includes(x.id) ? 'checked' : ''}> ${esc(x.name_ku)}</label>`).join('')}</div></div><button class="btn btn-primary btn-block">حفظ</button></form>`, (m, close) => {
       m.querySelector('#cpf').onsubmit = async (e) => {
         e.preventDefault();
         const fd = new FormData(e.target); const body = Object.fromEntries(fd);
         body.once_per_customer = fd.has('once_per_customer'); body.active = fd.has('active');
+        body.first_order_only = fd.has('first_order_only'); body.exclude_used = fd.has('exclude_used');
+        body.category_ids = [...m.querySelectorAll('[data-cpcat]:checked')].map((x) => Number(x.dataset.cpcat));
         if (body.expires_at) body.expires_at = `${body.expires_at}T23:59:59`;
         try { await api(isNew ? '/admin/coupons' : `/admin/coupons/${cp.id}`, { method: isNew ? 'POST' : 'PUT', body }); toast('تم الحفظ'); close(); done(); }
         catch (err) { toast(err.message); }
@@ -767,7 +835,7 @@
   // ---------- security: 2FA, backups, activity log ----------
   async function security() {
     const c = layout('security', 'الأمان والنسخ الاحتياطي');
-    const [me, backups, log] = await Promise.all([api('/me'), isOwner() ? api('/admin/backups') : [], isOwner() ? api('/admin/log') : []]);
+    const [me, backups, log] = await Promise.all([api('/me'), isOwner() ? api('/admin/backups') : [], isOwner() ? api('/admin/log').then((r) => r.items) : []]);
     const fmtSize = (b) => (b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.ceil(b / 1024)} KB`);
     const ACTIONS = { repair_status: 'تغيير حالة تصليح', repair_extra: 'طلب كلفة إضافية', repair_price: 'سعر تصليح', tradein_model: 'تعديل سعر موديل تبديل', tradein_rules: 'نسب خصم التبديل', tradein_review: 'فحص جهاز تبديل', tradein_list_used: 'عرض تبديل كمستعمل', cache_clear: 'مسح الكاش', stock_adjust: 'تعديل المخزن', expense_add: 'إضافة مصروف', expense_delete: 'حذف مصروف', bulk_price: 'تغيير أسعار بالجملة', variant_presets: 'قوالب الأنواع', staff_role: 'تغيير صلاحية موظف', coupon_create: 'إضافة كوبون', coupon_update: 'تعديل كوبون', coupon_delete: 'حذف كوبون', usd_reprice: 'تحديث الأسعار حسب الدولار', order_status: 'تغيير حالة طلب', product_create: 'إضافة منتج', product_update: 'تعديل منتج', product_delete: 'حذف منتج', category_create: 'إضافة قسم', category_delete: 'حذف قسم', banner_delete: 'حذف بانر', user_update: 'تعديل زبون', settings_update: 'تعديل الإعدادات', backup_download: 'تنزيل نسخة احتياطية', '2fa_enabled': 'تفعيل التحقق بخطوتين', '2fa_disabled': 'إيقاف التحقق بخطوتين' };
     c.innerHTML = `
@@ -780,7 +848,7 @@
       <div class="card panel"><h3>💾 النسخ الاحتياطي</h3>
         <p class="muted">نسخة تلقائية كل يوم (آخر 14 يوماً) على نفس السيرفر. نزّل نسخة على جهازك أسبوعياً على الأقل — إذا تعطّل السيرفر تبقى النسخة عندك.</p>
         <button class="btn btn-primary" data-dl="now">⬇ تنزيل نسخة الآن</button>
-        <table class="t" style="margin-top:12px">${backups.map((b) => `<tr><td class="num">${esc(b.name)}</td><td class="num muted">${fmtSize(b.size)}</td><td><button class="sm-btn" data-dl="${esc(b.name)}">تنزيل</button></td></tr>`).join('') || '<tr><td class="muted">لا توجد نسخ بعد</td></tr>'}</table>
+        <table class="t" style="margin-top:12px">${backups.map((b) => `<tr><td class="num">${esc(b.name)}</td><td class="num muted">${fmtSize(b.size)}</td><td>${b.verified ? '<span class="st delivered">✓ سليمة</span>' : '<span class="st cancelled">ناقصة</span>'}</td><td><button class="sm-btn" data-dl="${esc(b.name)}">تنزيل</button></td></tr>`).join('') || '<tr><td class="muted">لا توجد نسخ بعد</td></tr>'}</table>
       </div>
       <div class="card panel"><h3>📜 سجل عمليات المدراء</h3>
         <table class="t"><thead><tr><th>الوقت</th><th>المدير</th><th>العملية</th><th>التفاصيل</th></tr></thead><tbody>
@@ -832,7 +900,9 @@
     if (tab === 'prices') return repairPrices(c);
     if (tab === 'settings') return repairSettings(c);
     const filter = params.has('s') ? params.get('s') : 'open';
-    const list = await api(`/admin/repairs?status=${filter}&q=${encodeURIComponent(params.get('q') || '')}`);
+    const rr = await api(`/admin/repairs?status=${filter}&q=${encodeURIComponent(params.get('q') || '')}&${pg('repairs')}`);
+    const list = rr.items;
+    setTimeout(() => pager(c, 'repairs', rr, repairs), 0);
     c.innerHTML = `<div class="toolbar" style="margin-bottom:12px">${[['open', 'المفتوحة'], ['booked', RS.booked], ['awaiting_approval', RS.awaiting_approval], ['ready', RS.ready], ['delivered', RS.delivered], ['', 'الكل']].map(([k, l]) => `<a class="sm-btn ${filter === k ? 'primary' : ''}" href="#/repairs?s=${k}">${l}</a>`).join('')}
         <input class="input" id="rq" placeholder="بحث: الرمز، الرقم، الاسم، IMEI" value="${esc(params.get('q') || '')}"></div>
       <div class="card panel">${list.length ? `<table class="t"><thead><tr><th>الرمز</th><th>الزبون</th><th>الجهاز والعطل</th><th>السعر</th><th>الموعد / الاستلام</th><th>الحالة</th><th></th></tr></thead>${list.map((r) => `<tr>
@@ -1009,7 +1079,7 @@
       } catch (err) { toast(err.message); b.disabled = false; }
     });
     c.querySelectorAll('[data-edit-listed]').forEach((b) => b.onclick = async () => {
-      try { const list2 = await api('/admin/products'); const pr = list2.find((x) => x.id === Number(b.dataset.editListed)); if (pr) productForm(pr, () => tradein()); else toast('المنتج محذوف'); }
+      try { const pr = (await api(`/admin/products?ids=${Number(b.dataset.editListed)}`)).items[0]; if (pr) productForm(pr, () => tradein()); else toast('المنتج محذوف'); }
       catch (err) { toast(err.message); }
     });
     c.querySelectorAll('[data-ti]').forEach((b) => b.onclick = () => {
@@ -1080,7 +1150,9 @@
   // ---------- abandoned carts ----------
   async function carts() {
     const c = layout('carts', 'السلات المتروكة');
-    const list = await api('/admin/carts');
+    const cr = await api(`/admin/carts?${pg('carts')}`);
+    const list = cr.items;
+    setTimeout(() => pager(c, 'carts', cr, carts), 0);
     const age = (h) => (h < 1 ? `${Math.max(1, Math.round(h * 60))} دقيقة` : h < 48 ? `${Math.round(h)} ساعة` : `${Math.round(h / 24)} يوم`);
     const total = list.reduce((a, x) => a + x.value, 0);
     c.innerHTML = `<div class="kpis"><div class="card kpi"><div class="lbl">سلات متروكة</div><div class="val num">${list.length}</div></div>
@@ -1140,7 +1212,7 @@
   async function bulk() {
     const c = layout('bulk', 'تغيير الأسعار بالجملة');
     catsCache = await api('/admin/categories');
-    const brands = [...new Set((await api('/admin/products')).map((p) => p.brand).filter(Boolean))].sort();
+    const brands = [...new Set((await api('/admin/products?limit=200')).items.map((p) => p.brand).filter(Boolean))].sort();
     c.innerHTML = `<form class="card panel" id="bf" style="max-width:820px"><div class="fgrid">
       <div class="field"><label>القسم</label><select class="input" name="category_id"><option value="">كل الأقسام</option>${catOptions(null)}</select></div>
       <div class="field"><label>الماركة</label><select class="input" name="brand"><option value="">كل الماركات</option>${brands.map((b) => `<option>${esc(b)}</option>`).join('')}</select></div>
@@ -1214,7 +1286,9 @@
   const REASONS = { order: '🛒 طلب', cancel: '↩️ إلغاء طلب', admin_edit: '✏️ تعديل المنتج', restock: '📦 بضاعة جديدة', return: '↩️ مرتجع', damage: '💥 تالف', correction: '🔧 تصحيح جرد', initial: '🆕 مخزون أولي', tradein: '♻️ جهاز من التبديل' };
   async function stock() {
     const c = layout('stock', 'حركة المخزن');
-    const list = await api('/admin/stock');
+    const sr = await api(`/admin/stock?${pg('stock')}`);
+    const list = sr.items;
+    setTimeout(() => pager(c, 'stock', sr, stock), 0);
     c.innerHTML = `<div class="card panel">${list.length ? `<table class="t"><thead><tr><th>الوقت</th><th>المنتج</th><th>التغيير</th><th>بعده</th><th>السبب</th><th>بواسطة</th></tr></thead>${list.map((x) => `<tr>
       <td class="num muted" style="white-space:nowrap">${esc(x.created_at.slice(0, 16))}</td>
       <td>${esc(x.product_name || '—')}${x.variant_label ? ` <span class="muted">(${esc(x.variant_label)})</span>` : ''}</td>
@@ -1295,7 +1369,9 @@
     const c = layout('reviews', '⭐ تقييمات الزبائن');
     const st = new URLSearchParams(location.hash.split('?')[1] || '').get('s') || 'pending';
     const ST = { pending: '⏳ تنتظر موافقتك', approved: '✅ منشورة', hidden: '🙈 مخفية' };
-    const { list, counts } = await api(`/admin/reviews?status=${st}`);
+    const rv = await api(`/admin/reviews?status=${st}&${pg('reviews_' + st)}`);
+    const { list, counts } = rv;
+    setTimeout(() => pager(c, 'reviews_' + st, rv, reviews), 0);
     const stars = (n) => '★'.repeat(n) + '☆'.repeat(5 - n);
     c.innerHTML = `<div class="card panel"><p class="muted" style="margin-top:0">تقييمات المشترين الحقيقيين تنشر مباشرة وعليها علامة «اشترى من عدنا». لا تخفي التقييم السلبي إذا جان حقيقي — رد عليه بأدب وحل المشكلة، هذا يبني ثقة أكثر من التقييمات الكاملة.</p>
       <div class="tabs-row">${Object.entries(ST).map(([k, l]) => `<a class="sm-btn ${k === st ? 'primary' : ''}" href="#/reviews?s=${k}">${l} (${counts[k] || 0})</a>`).join(' ')}</div></div>

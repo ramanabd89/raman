@@ -1720,7 +1720,8 @@
 
   const read = () => { try { return localStorage.getItem('adm_lang'); } catch { return null; } };
   const fromCookie = () => { const m = document.cookie.match(/(?:^|; )rp_lang=([^;]*)/); return m ? decodeURIComponent(m[1]) : ''; };
-  let lang = read() || fromCookie() || 'ar';
+  const fromAdmCookie = () => { const m = document.cookie.match(/(?:^|; )rp_adm_lang=([^;]*)/); return m ? decodeURIComponent(m[1]) : ''; };
+  let lang = read() || fromAdmCookie() || document.documentElement.getAttribute('data-adm-lang') || fromCookie() || 'ar';
   if (!LANGS[lang]) lang = 'ar';
   window.ADMIN_LANG = lang;
   document.documentElement.lang = LANGS[lang][2];
@@ -1761,6 +1762,8 @@
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-adm-lang]'); if (!b) return;
     try { localStorage.setItem('adm_lang', b.dataset.admLang); } catch { /* ignore */ }
+    const base = (document.querySelector('meta[name="rp-base"]') || {}).content || '/';
+    document.cookie = `rp_adm_lang=${b.dataset.admLang}; path=${base}; max-age=31536000; samesite=lax`;
     location.reload();
   });
 })();
