@@ -19,6 +19,8 @@ CREATE TABLE IF NOT EXISTS `users` (
   `totp_secret` TEXT,
   `totp_enabled` BIGINT NOT NULL DEFAULT 0,
   `admin_note` TEXT,
+  `totp_last_step` BIGINT NOT NULL DEFAULT 0,
+  `signup_ip` VARCHAR(64) NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_users_referral_code` (`referral_code`),
   UNIQUE KEY `uq_users_phone` (`phone`),
@@ -29,7 +31,11 @@ CREATE TABLE IF NOT EXISTS `sessions` (
   `token` VARCHAR(191),
   `user_id` BIGINT NOT NULL,
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `user_agent` VARCHAR(255) NULL,
+  `ip` VARCHAR(64) NULL,
+  `last_seen_at` DATETIME NULL,
   PRIMARY KEY (`token`),
+  KEY `idx_sessions_user` (`user_id`),
   CONSTRAINT `fk_sessions_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -100,6 +106,7 @@ CREATE TABLE IF NOT EXISTS `products` (
   `cosmetic_notes_ar` TEXT NULL,
   `cosmetic_notes_en` TEXT NULL,
   `model_code` VARCHAR(60) NULL,
+  `imei` VARCHAR(32) NULL,
   PRIMARY KEY (`id`),
   KEY `idx_products_cat` (`category_id`),
   KEY `idx_products_used` (`is_used`, `active`),
@@ -129,7 +136,7 @@ CREATE TABLE IF NOT EXISTS `orders` (
   `id` BIGINT NOT NULL AUTO_INCREMENT,
   `user_id` BIGINT,
   `customer_name` TEXT NOT NULL,
-  `phone` TEXT NOT NULL,
+  `phone` VARCHAR(32) NOT NULL,
   `city` TEXT NOT NULL,
   `address` TEXT NOT NULL,
   `note` TEXT,
@@ -150,8 +157,13 @@ CREATE TABLE IF NOT EXISTS `orders` (
   `tradein_id` BIGINT,
   `tradein_credit` BIGINT NOT NULL DEFAULT 0,
   `bundle_discount` BIGINT NOT NULL DEFAULT 0,
+  `delivered_at` DATETIME NULL,
   PRIMARY KEY (`id`),
   KEY `idx_orders_user` (`user_id`),
+  KEY `idx_orders_delivered` (`delivered_at`),
+  KEY `idx_orders_created` (`created_at`),
+  KEY `idx_orders_status` (`status`, `created_at`),
+  KEY `idx_orders_phone` (`phone`),
   CONSTRAINT `fk_orders_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -169,6 +181,7 @@ CREATE TABLE IF NOT EXISTS `order_items` (
   `cost` BIGINT,
   PRIMARY KEY (`id`),
   CONSTRAINT `fk_order_items_product_id` FOREIGN KEY (`product_id`) REFERENCES `products` (`id`) ON DELETE SET NULL,
+  KEY `idx_order_items_variant` (`variant_id`),
   CONSTRAINT `fk_order_items_order_id` FOREIGN KEY (`order_id`) REFERENCES `orders` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -233,7 +246,7 @@ CREATE TABLE IF NOT EXISTS `repairs` (
   `code` VARCHAR(191) NOT NULL,
   `user_id` BIGINT,
   `customer_name` TEXT NOT NULL,
-  `phone` TEXT NOT NULL,
+  `phone` VARCHAR(32) NOT NULL,
   `brand` TEXT NOT NULL,
   `model` TEXT NOT NULL,
   `service_id` BIGINT,
@@ -265,7 +278,10 @@ CREATE TABLE IF NOT EXISTS `repairs` (
   `lng` DOUBLE,
   `loc_accuracy` BIGINT,
   `pickup_note` TEXT,
+  `unread_reply` TINYINT(1) NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
+  KEY `idx_repairs_phone` (`phone`),
+  KEY `idx_repairs_appt` (`appointment`(16)),
   UNIQUE KEY `uq_repairs_code` (`code`),
   KEY `idx_repairs_user` (`user_id`),
   CONSTRAINT `fk_repairs_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
@@ -358,6 +374,9 @@ CREATE TABLE IF NOT EXISTS `coupons` (
   `expires_at` TEXT,
   `active` BIGINT NOT NULL DEFAULT 1,
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `first_order_only` TINYINT(1) NOT NULL DEFAULT 0,
+  `exclude_used` TINYINT(1) NOT NULL DEFAULT 0,
+  `category_ids` TEXT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_coupons_code` (`code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -406,7 +425,10 @@ CREATE TABLE IF NOT EXISTS `stock_movements` (
   `user_name` TEXT,
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
-  KEY `idx_stock_mov_product` (`product_id`)
+  KEY `idx_stock_mov_product` (`product_id`),
+  KEY `idx_stock_mov_created` (`created_at`),
+  KEY `idx_stock_mov_variant` (`variant_id`),
+  CONSTRAINT `fk_stock_mov_variant_id` FOREIGN KEY (`variant_id`) REFERENCES `product_variants` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `page_views` (
@@ -503,3 +525,38 @@ CREATE INDEX `idx_order_items_imei` ON `order_items` (`imei`);
 CREATE INDEX `idx_products_slug` ON `products` (`slug`);
 
 SET FOREIGN_KEY_CHECKS = 1;
+
+CREATE TABLE IF NOT EXISTS `wallet_transactions` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `user_id` BIGINT NOT NULL,
+  `amount` BIGINT NOT NULL,
+  `type` VARCHAR(30) NOT NULL,
+  `order_id` BIGINT NULL,
+  `note` VARCHAR(255) NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_wallet_tx_user` (`user_id`, `id`),
+  KEY `idx_wallet_tx_order` (`order_id`),
+  CONSTRAINT `fk_wallet_tx_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `referrals` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `inviter_id` BIGINT NOT NULL,
+  `invitee_id` BIGINT NOT NULL,
+  `status` VARCHAR(20) NOT NULL DEFAULT 'pending',
+  `order_id` BIGINT NULL,
+  `reward` BIGINT NOT NULL DEFAULT 0,
+  `invitee_bonus` BIGINT NOT NULL DEFAULT 0,
+  `reason` VARCHAR(60) NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_referrals_invitee` (`invitee_id`),
+  KEY `idx_referrals_inviter` (`inviter_id`, `status`),
+  CONSTRAINT `fk_referrals_inviter` FOREIGN KEY (`inviter_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_referrals_invitee` FOREIGN KEY (`invitee_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX `idx_admin_log_created` ON `admin_log` (`created_at`);
+ALTER TABLE `order_items` ADD CONSTRAINT `fk_order_items_variant_id` FOREIGN KEY (`variant_id`) REFERENCES `product_variants` (`id`) ON DELETE SET NULL;

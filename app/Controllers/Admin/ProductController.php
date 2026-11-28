@@ -106,7 +106,7 @@ final class ProductController extends Controller
         return $out;
     }
 
-    public function stock(): array { return StockMovement::list(toint($this->qs('product_id', 0))); }
+    public function stock(): array { [$page, $limit] = \App\Core\Paginator::from($this->req->query, 100, 300); return StockMovement::list(toint($this->qs('product_id', 0)), $page, $limit); }
     public function adjust(): array
     {
         $b = $this->req->body;

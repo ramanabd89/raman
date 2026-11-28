@@ -193,4 +193,5 @@ return [
     'used.box' => 'Box', 'used.charger' => 'Charger', 'used.included' => 'Included', 'used.not_included' => 'Not included',
     'used.warranty' => 'Shop warranty', 'used.warranty_days' => '{n} days', 'used.no_warranty' => 'No warranty',
     'used.grade_aplus' => 'Mint — looks new', 'used.grade_a' => 'Clean — tiny signs of use', 'used.grade_b' => 'Good — visible light scratches', 'used.grade_c' => 'Fair — clear wear, works perfectly',
+    'install.csrf' => 'The form expired — reload the page and try again.',
 ];

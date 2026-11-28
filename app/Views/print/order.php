@@ -40,5 +40,5 @@ if ($o['wallet_used']) $rows[] = [__('print.wallet'), -$o['wallet_used'], true];
   <?php if (Setting::int('exchange_days') > 0): ?><p class="note"><?= e(__('print.exchange', ['x' => Setting::int('exchange_days')])) ?></p><?php endif; ?>
   <p class="thanks"><?= e(__('print.thanks')) ?></p>
 </div>
-<script src="<?= e(path('js/print.js')) ?>"></script>
+<script src="<?= e(asset('js/print.js')) ?>"></script>
 </body></html>

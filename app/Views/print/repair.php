@@ -29,6 +29,6 @@ $track = url(Lang::current() . '/repairs/' . $r['code']);
   <div class="qr-box"><div class="qr" data-qr="<?= e($track) ?>"></div><small><?= e(__('print.track')) ?></small></div>
   <p class="sign"><?= e(__('print.signature')) ?>: ____________________</p>
 </div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-<script src="<?= e(path('js/print.js')) ?>"></script>
+<script src="<?= e(asset('vendor/qrcode/qrcode.js')) ?>"></script>
+<script src="<?= e(asset('js/print.js')) ?>"></script>
 </body></html>

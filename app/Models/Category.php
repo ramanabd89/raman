@@ -30,7 +30,7 @@ final class Category extends Model
     public static function values(array $b): array
     {
         $v = ['parent_id' => !empty($b['parent_id']) ? toint($b['parent_id']) : null, 'name_ku' => tostr($b['name_ku'] ?? '', 100), 'name_ar' => tostr($b['name_ar'] ?? '', 100),
-            'name_en' => tostr($b['name_en'] ?? '', 100), 'image' => tostr($b['image'] ?? '', 500), 'sort' => toint($b['sort'] ?? 0)];
+            'name_en' => tostr($b['name_en'] ?? '', 100), 'image' => media_url($b['image'] ?? '') ?? throw new \App\Core\HttpException(422, 'invalid_input', ['fields' => ['image']]), 'sort' => toint($b['sort'] ?? 0)];
         if ($v['name_ku'] === '') throw new HttpException(422, 'invalid_input', ['fields' => ['name_ku']]);
         $v['slug'] = slugify($v['name_en']) ?: null;
         return $v;

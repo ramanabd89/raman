@@ -16,7 +16,7 @@
 <body>
   <div id="root"></div>
   <div class="toast" id="toast"></div>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
+  <script src="<?= e(asset('vendor/qrcode/qrcode.js')) ?>" defer></script>
   <script src="<?= e(asset('admin/i18n.js')) ?>"></script>
   <script src="<?= e(asset('admin/admin.js')) ?>"></script>
 </body>

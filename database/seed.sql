@@ -110,7 +110,13 @@ INSERT INTO `settings` (`key`, `value`) VALUES
 ('tg_low_stock', '1'),
 ('seo_title_ku', ''), ('seo_title_ar', ''), ('seo_title_en', ''),
 ('seo_description_ku', ''), ('seo_description_ar', ''), ('seo_description_en', ''),
-('store_city', 'Erbil'), ('store_lat', ''), ('store_lng', '');
+('store_city', 'Erbil'), ('store_lat', ''), ('store_lng', ''),
+('referral_enabled', '1'), ('referral_reward_type', 'fixed'), ('referral_reward_value', '5000'), ('referral_invitee_bonus', '0'), ('referral_min_order', '0'),
+('backup_keep_days', '14'), ('tradein_round_step', '5000'), ('tradein_max_deduction', '80'), ('tradein_resale_markup_pct', '20'),
+('used_default_warranty_days', '30'), ('max_cart_items', '50'), ('max_item_qty', '99'), ('bundle_fallback_max_price', '50000'),
+('search_synonyms', '[]'), ('used_enabled', '1'), ('accessories_enabled', '1'), ('max_addresses', '15'), ('repair_booking_days', '30'),
+('notify_repair_reply_sms', '0'), ('rl_otp_ip', '30'), ('rl_otp_phone', '8'), ('rl_auth_fail', '10'), ('rl_suggest_min', '60'), ('rl_warranty', '30'),
+('cache_max_files', '500');
 
 INSERT INTO `repair_services` (`id`, `key`, `name_ku`, `name_ar`, `name_en`, `needs_diagnosis`, `sort`, `active`) VALUES
 (1, 'screen', 'گۆڕینی شاشە', 'تبديل الشاشة', 'Screen replacement', 0, 0, 1),

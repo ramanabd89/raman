@@ -8,7 +8,7 @@ use App\Core\Model;
 final class User extends Model
 {
     public static function find(int $id): ?array { return self::one('SELECT * FROM users WHERE id = ?', [$id]); }
-    public static function byPhone(string $phone): ?array { return self::one('SELECT * FROM users WHERE phone = ?', [$phone]); }
+    public static function byPhone(string $phone): ?array { return self::one('SELECT * FROM users WHERE phone = ?', [norm_phone($phone)]); }
 
     public static function referralCode(): string
     {
@@ -21,20 +21,29 @@ final class User extends Model
         if (!$r) throw new HttpException(422, 'invalid_referral');
         return (int)$r['id'];
     }
-    public static function create(string $name, string $phone, string $password, ?int $referredBy = null, string $role = 'customer'): int
+    public static function create(string $name, string $phone, string $password, ?int $referredBy = null, string $role = 'customer', ?string $ip = null): int
     {
-        self::run('INSERT INTO users(name, phone, password_hash, referral_code, referred_by, role, created_at) VALUES(?,?,?,?,?,?,UTC_TIMESTAMP())',
-            [$name, $phone, password_hash($password, PASSWORD_DEFAULT), self::referralCode(), $referredBy, $role]);
-        return self::lastId();
+        self::run('INSERT INTO users(name, phone, password_hash, referral_code, referred_by, role, signup_ip, created_at) VALUES(?,?,?,?,?,?,?,UTC_TIMESTAMP())',
+            [$name, norm_phone($phone), password_hash($password, PASSWORD_DEFAULT), self::referralCode(), $referredBy, $role, $ip]);
+        $id = self::lastId();
+        if ($referredBy) self::run("INSERT IGNORE INTO referrals(inviter_id, invitee_id, status, created_at, updated_at) VALUES(?,?,'pending',UTC_TIMESTAMP(),UTC_TIMESTAMP())", [$referredBy, $id]);
+        return $id;
     }
     public static function setPassword(int $id, string $password): void { self::run('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash($password, PASSWORD_DEFAULT), $id]); }
 
-    public static function adminList(string $q): array
+    /** Customers page: one aggregated query for order counts (no query per row), paged. */
+    public static function adminList(string $q, int $page = 1, int $limit = 50): array
     {
-        $rows = $q !== '' ? self::all('SELECT * FROM users WHERE name LIKE ? OR phone LIKE ? ORDER BY id DESC LIMIT 300', ["%$q%", "%$q%"]) : self::all('SELECT * FROM users ORDER BY id DESC LIMIT 300');
-        return array_map(fn($u) => Auth::publicUser($u) + ['blocked' => (bool)$u['blocked'], 'block_reason' => $u['block_reason'],
-            'orders' => (int)self::val('SELECT COUNT(*) FROM orders WHERE user_id = ?', [$u['id']]),
-            'cancelled' => (int)self::val("SELECT COUNT(*) FROM orders WHERE user_id = ? AND status = 'cancelled'", [$u['id']])], $rows);
+        $where = ''; $p = [];
+        if ($q !== '') { $where = 'WHERE u.name LIKE ? OR u.phone LIKE ?'; $p = ["%$q%", '%' . (norm_phone($q) ?: $q) . '%']; }
+        $total = (int)self::val("SELECT COUNT(*) FROM users u $where", $p);
+        $offset = ($page - 1) * $limit;
+        $rows = self::all("SELECT u.*, COALESCE(o.n, 0) orders_n, COALESCE(o.c, 0) cancelled_n FROM users u
+            LEFT JOIN (SELECT user_id, COUNT(*) n, SUM(status = 'cancelled') c FROM orders WHERE user_id IS NOT NULL GROUP BY user_id) o ON o.user_id = u.id
+            $where ORDER BY u.id DESC LIMIT $limit OFFSET $offset", $p);
+        $items = array_map(fn($u) => Auth::publicUser($u) + ['blocked' => (bool)$u['blocked'], 'block_reason' => $u['block_reason'],
+            'orders' => (int)$u['orders_n'], 'cancelled' => (int)$u['cancelled_n']], $rows);
+        return \App\Core\Paginator::result($items, $total, $page, $limit);
     }
     public static function staff(): array
     {

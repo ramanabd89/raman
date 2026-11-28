@@ -43,6 +43,7 @@ final class Installer
         if (in_array($in['default_lang'] ?? '', Lang::LANGS, true)) $set->execute(['default_lang', $in['default_lang']]);
         $set->execute(['analytics_secret', rand_hex(16)]);
         $set->execute(['schema_version', (string)Migrator::VERSION]);
+        $set->execute(['cron_secret_key', rand_hex(16)]);
         $config = ['db_host' => $in['db_host'], 'db_port' => $in['db_port'] ?? '3306', 'db_name' => $in['db_name'], 'db_user' => $in['db_user'], 'db_pass' => $in['db_pass'],
             'admin_path' => $in['admin_path'], 'public_url' => '', 'env' => $in['env'] ?? 'production'];
         $php = "<?php\n// Written by install.php on " . gmdate('Y-m-d H:i') . " UTC. Keep it private (database password).\n"

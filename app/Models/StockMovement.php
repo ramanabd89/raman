@@ -8,6 +8,7 @@ use App\Services\TelegramService;
 final class StockMovement extends Model
 {
     public const REASONS = ['restock', 'damage', 'correction', 'return'];
+    // other reasons written by the system: initial, order, cancel, admin_edit, tradein
 
     public static function record(int $productId, $variantId, int $delta, string $reason, ?string $ref = null, ?string $userName = null): void
     {
@@ -19,11 +20,19 @@ final class StockMovement extends Model
             [$productId, $variantId ?: null, $p['name_ku'] ?? null, $v['label'] ?? null, $delta, $after, $reason, $ref, $userName]);
         // low-stock alert when an order takes the product down to the threshold
         $limit = Setting::int('low_stock_threshold', 3);
-        if ($delta < 0 && $after !== null && $after <= $limit && $after - $delta > $limit) TelegramService::event('tg_low_stock', 'tg.low_stock', ['name' => trim(($p['name_ku'] ?? '') . ' ' . ($v['label'] ?? '')), 'stock' => $after]);
+        // sent after the order's transaction commits: no network call while stock rows are locked
+        if ($delta < 0 && $after !== null && $after <= $limit && $after - $delta > $limit) {
+            $name = trim(($p['name_ku'] ?? '') . ' ' . ($v['label'] ?? ''));
+            self::afterCommit(fn() => TelegramService::event('tg_low_stock', 'tg.low_stock', ['name' => $name, 'stock' => $after]));
+        }
     }
 
-    public static function list(int $productId = 0): array
+    /** Paged ledger (optionally one product). */
+    public static function list(int $productId = 0, int $page = 1, int $limit = 100): array
     {
-        return $productId ? self::all('SELECT * FROM stock_movements WHERE product_id = ? ORDER BY id DESC LIMIT 300', [$productId]) : self::all('SELECT * FROM stock_movements ORDER BY id DESC LIMIT 300');
+        $w = $productId ? 'WHERE product_id = ?' : ''; $p = $productId ? [$productId] : [];
+        $total = (int)self::val("SELECT COUNT(*) FROM stock_movements $w", $p);
+        $offset = ($page - 1) * $limit;
+        return \App\Core\Paginator::result(self::all("SELECT * FROM stock_movements $w ORDER BY id DESC LIMIT $limit OFFSET $offset", $p), $total, $page, $limit);
     }
 }

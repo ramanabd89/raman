@@ -15,15 +15,17 @@ final class Variant extends Model
         if (!$delta) throw new HttpException(422, 'invalid_input', ['fields' => ['delta']]);
         if (!in_array($reason, StockMovement::REASONS, true)) $reason = 'correction';
         self::tx(function () use ($productId, $variantId, $delta, $reason, $note, $by) {
+            // lock the product row (and its variants) first: an order placed at the same moment waits for us, and we for it
+            $p = self::one('SELECT id, stock FROM products WHERE id = ? FOR UPDATE', [$productId]);
+            if (!$p) throw new HttpException(404, 'not_found');
             if ($variantId) {
+                self::all('SELECT id FROM product_variants WHERE product_id = ? FOR UPDATE', [$productId]);
                 $v = self::find($variantId, $productId);
                 if (!$v) throw new HttpException(404, 'not_found');
                 if ($v['stock'] + $delta < 0) throw new HttpException(422, 'invalid_input', ['fields' => ['delta']]);
                 self::run('UPDATE product_variants SET stock = stock + ? WHERE id = ?', [$delta, $variantId]);
                 self::run('UPDATE products SET stock = (SELECT COALESCE(SUM(stock),0) FROM product_variants WHERE product_id = ?) WHERE id = ?', [$productId, $productId]);
             } else {
-                $p = self::one('SELECT * FROM products WHERE id = ?', [$productId]);
-                if (!$p) throw new HttpException(404, 'not_found');
                 if ($p['stock'] + $delta < 0) throw new HttpException(422, 'invalid_input', ['fields' => ['delta']]);
                 self::run('UPDATE products SET stock = stock + ? WHERE id = ?', [$delta, $productId]);
             }

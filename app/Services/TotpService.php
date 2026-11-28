@@ -34,14 +34,26 @@ final class TotpService
         return str_pad((string)($n % 1000000), 6, '0', STR_PAD_LEFT);
     }
     public static function newSecret(): string { return self::encode(random_bytes(20)); }
-    /** accepts the current 30-second code and one step either side (phone clocks drift) */
-    public static function verify(?string $secret, $code): bool
+    /**
+     * Accepts the current 30-second code and one step either side (phone clocks drift). Returns the matched step
+     * (or null). With $lastStep, a code from a step that was already used (or an older one) is refused: no replay.
+     */
+    public static function match(?string $secret, $code, int $lastStep = 0): ?int
     {
         $c = preg_replace('/\D/', '', (string)($code ?? ''));
-        if (strlen($c) !== 6 || !$secret) return false;
+        if (strlen($c) !== 6 || !$secret) return null;
         $step = intdiv(ms(), 30000);
-        for ($w = -1; $w <= 1; $w++) if (hash_equals(self::hotp($secret, $step + $w), $c)) return true;
-        return false;
+        for ($w = -1; $w <= 1; $w++) if ($step + $w > $lastStep && hash_equals(self::hotp($secret, $step + $w), $c)) return $step + $w;
+        return null;
+    }
+    public static function verify(?string $secret, $code): bool { return self::match($secret, $code) !== null; }
+    /** verify for a user and remember the step (one code = one sign-in) */
+    public static function verifyUser(array $user, $code): bool
+    {
+        $st = self::match($user['totp_secret'] ?? null, $code, (int)($user['totp_last_step'] ?? 0));
+        if ($st === null) return false;
+        $n = \App\Core\Model::run('UPDATE users SET totp_last_step = ? WHERE id = ? AND totp_last_step < ?', [$st, $user['id'], $st]);
+        return $n === 1; // a parallel request with the same code loses
     }
     public static function url(string $secret, string $account, string $issuer): string
     {

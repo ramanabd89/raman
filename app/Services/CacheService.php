@@ -11,6 +11,8 @@ namespace App\Services;
 final class CacheService
 {
     public const TAGS = ['catalog', 'content', 'settings', 'sitemap'];
+    /** Shared hosting counts files (inodes): never keep more than this many cache files. */
+    public const MAX_FILES = 500;
 
     /** What a successful change (non-GET API call) makes stale: path prefix → tags. */
     private const INVALIDATE = [
@@ -18,7 +20,8 @@ final class CacheService
         '/api/admin/stock' => ['catalog'], '/api/admin/categories' => ['catalog', 'sitemap'], '/api/admin/tags' => ['catalog'],
         '/api/admin/banners' => ['content'], '/api/admin/faqs' => ['content'], '/api/admin/reviews' => ['catalog'],
         '/api/admin/settings' => ['settings', 'catalog', 'content'], '/api/admin/orders' => ['catalog'], '/api/admin/tradeins' => ['catalog', 'sitemap'],
-        '/api/admin/repair-prices' => ['catalog'], '/api/admin/tradein-rules' => ['settings'], '/api/admin/repair-services' => ['catalog'],
+        '/api/admin/repair-' => ['catalog'], '/api/admin/tradein-rules' => ['settings'], '/api/admin/tradein-models' => ['catalog'],
+        '/api/admin/media' => ['catalog', 'content'], '/api/admin/cache' => [],
         '/api/orders' => ['catalog'], '/api/products/' => ['catalog'],
     ];
 
@@ -54,7 +57,27 @@ final class CacheService
         if (@file_put_contents($tmp, $json, LOCK_EX) === false) { @unlink($tmp); return; }
         @chmod($tmp, 0664);
         if (!@rename($tmp, $f)) @unlink($tmp);
+        if (random_int(1, 20) === 1) self::prune();
     }
+
+    /** Drops expired files, then the oldest ones while there are more than MAX_FILES (keeps 90% after a sweep). */
+    public static function prune(): int
+    {
+        $files = self::files();
+        $n = 0; $now = time(); $alive = [];
+        foreach ($files as $f) {
+            $raw = @file_get_contents($f, false, null, 0, 40);   // {"e":1234567890,… — the expiry is at the start
+            if ($raw !== false && preg_match('/"e":(\d+)/', $raw, $m) && (int)$m[1] < $now) { if (@unlink($f)) $n++; continue; }
+            $alive[$f] = (int)@filemtime($f);
+        }
+        foreach (glob(self::dir() . '/*.tmp') ?: [] as $t) if ((int)@filemtime($t) < $now - 300 && @unlink($t)) $n++;
+        if (count($alive) > self::MAX_FILES) {
+            asort($alive);
+            foreach (array_slice(array_keys($alive), 0, count($alive) - (int)(self::MAX_FILES * 0.9)) as $f) if (@unlink($f)) $n++;
+        }
+        return $n;
+    }
+    private static function files(): array { return glob(self::dir() . '/*.json') ?: []; }
 
     /** Cached value, or compute + store it. */
     public static function remember(string $tag, string $key, int $ttl, callable $make)
@@ -76,16 +99,16 @@ final class CacheService
     public static function clear(): int
     {
         $n = 0;
-        foreach (glob(self::dir() . '/*.{json,tmp}', GLOB_BRACE) ?: [] as $f) if (@unlink($f)) $n++;
+        foreach (array_merge(self::files(), glob(self::dir() . '/*.tmp') ?: []) as $f) if (@unlink($f)) $n++;
         return $n;
     }
 
     public static function stats(): array
     {
-        $files = glob(self::dir() . '/*.json') ?: [];
+        $files = self::files();
         $size = 0; $by = array_fill_keys(self::TAGS, 0);
         foreach ($files as $f) { $size += (int)@filesize($f); $t = explode('__', basename($f))[0]; if (isset($by[$t])) $by[$t]++; }
-        return ['files' => count($files), 'bytes' => $size, 'by_tag' => $by, 'writable' => self::ready()];
+        return ['files' => count($files), 'bytes' => $size, 'by_tag' => $by, 'writable' => self::ready(), 'max_files' => self::MAX_FILES];
     }
 
     /** Called after every successful state-changing API request. */

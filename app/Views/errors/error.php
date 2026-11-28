@@ -11,7 +11,7 @@ try { $store = Setting::get('store_name', 'RamanPhone'); } catch (\Throwable) {}
   <title><?= e(__("page.$key")) ?> — <?= e($store) ?></title>
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;700;800&display=swap" rel="stylesheet">
   <link rel="icon" href="<?= e(path('favicon.svg')) ?>" type="image/svg+xml">
-  <link rel="stylesheet" href="<?= e(path('css/style.css')) ?>">
+  <link rel="stylesheet" href="<?= e(asset('css/style.css')) ?>">
 </head>
 <body>
   <main class="container error-page">

@@ -1945,7 +1945,7 @@
     const go = () => { try { const q = window.qrcode(0, 'M'); q.addData(text); q.make(); el.innerHTML = q.createSvgTag({ cellSize: 4, margin: 2 }); } catch { /* no QR */ } };
     if (window.qrcode) return go();
     const sc = document.createElement('script');
-    sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js'; sc.onload = go; document.head.appendChild(sc);
+    sc.src = `${BASE}vendor/qrcode/qrcode.js`; sc.onload = go; document.head.appendChild(sc);
   }
 
   async function viewWarranty(code) {

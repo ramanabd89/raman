@@ -25,6 +25,7 @@ $AW = [Csrf::class, Staff::class];          // admin write
 
 // ---------- catalogue ----------
 $r->get('/api/settings', [Store::class, 'settings']);
+$r->get('/api/csrf', [Store::class, 'csrf']);
 $r->get('/api/categories', [Store::class, 'categories']);
 $r->get('/api/banners', [Store::class, 'banners']);
 $r->get('/api/faqs', [Store::class, 'faqs']);
@@ -52,6 +53,10 @@ $r->post('/api/me/2fa/setup', [Account::class, 'totpSetup'], $U);
 $r->post('/api/me/2fa/enable', [Account::class, 'totpEnable'], $U);
 $r->post('/api/me/2fa/disable', [Account::class, 'totpDisable'], $U);
 $r->get('/api/me/addresses', [Account::class, 'addresses'], [Signed::class]);
+$r->get('/api/me/sessions', [Account::class, 'sessions'], [Signed::class]);
+$r->post('/api/me/logout-all', [Account::class, 'logoutAll'], $U);
+$r->get('/api/me/wallet', [Account::class, 'wallet'], [Signed::class]);
+$r->get('/api/me/referrals', [Account::class, 'referrals'], [Signed::class]);
 $r->post('/api/me/addresses', [Account::class, 'addAddress'], $U);
 $r->delete('/api/me/addresses/:id', [Account::class, 'deleteAddress'], $U);
 $r->get('/api/wishlist', [Wish::class, 'list'], [Signed::class]);

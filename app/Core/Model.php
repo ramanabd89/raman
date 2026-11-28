@@ -18,34 +18,23 @@ abstract class Model
         return $st;
     }
 
-    /** SUM()/AVG() arrive as DECIMAL strings; the storefront does math with them, so turn them into numbers. */
-    private static function decimalCols(PDOStatement $st): array
-    {
-        $cols = [];
-        for ($i = 0, $n = $st->columnCount(); $i < $n; $i++) {
-            $m = $st->getColumnMeta($i);
-            if ($m && in_array($m['native_type'] ?? '', ['NEWDECIMAL', 'DECIMAL'], true)) $cols[] = $m['name'];
-        }
-        return $cols;
-    }
-    private static function fix(?array $r, array $dec): ?array
-    {
-        if ($r) foreach ($dec as $c) if (isset($r[$c]) && is_string($r[$c])) $r[$c] = (float)$r[$c] != (int)$r[$c] ? (float)$r[$c] : (int)$r[$c];
-        return $r;
-    }
-
     public static function one(string $sql, array $p = []): ?array
     {
-        $st = self::q($sql, $p);
-        $r = $st->fetch();
-        return $r === false ? null : self::fix($r, self::decimalCols($st));
+        $r = self::q($sql, $p)->fetch();
+        return $r === false ? null : $r;
     }
-    public static function all(string $sql, array $p = []): array
+    public static function all(string $sql, array $p = []): array { return self::q($sql, $p)->fetchAll(); }
+
+    /** SUM()/AVG() come back from MySQL as DECIMAL strings: callers cast the columns they do math with. */
+    public static function ints(?array $r, array $cols): ?array
     {
-        $st = self::q($sql, $p);
-        $rows = $st->fetchAll();
-        $dec = $rows ? self::decimalCols($st) : [];
-        return $dec ? array_map(fn($r) => self::fix($r, $dec), $rows) : $rows;
+        if ($r) foreach ($cols as $c) if (array_key_exists($c, $r) && $r[$c] !== null) $r[$c] = (int)round((float)$r[$c]);
+        return $r;
+    }
+    public static function floats(?array $r, array $cols): ?array
+    {
+        if ($r) foreach ($cols as $c) if (array_key_exists($c, $r) && $r[$c] !== null) $r[$c] = (float)$r[$c];
+        return $r;
     }
     public static function val(string $sql, array $p = [])
     {
@@ -58,12 +47,25 @@ abstract class Model
     public static function lastId(): int { return (int)self::db()->lastInsertId(); }
     public static function marks(array $xs): string { return implode(',', array_fill(0, max(1, count($xs)), '?')); }
 
+    /** @var callable[] work that must wait until the outer transaction has committed (e.g. Telegram HTTPS calls) */
+    private static array $afterCommit = [];
+
     public static function tx(callable $fn)
     {
         $pdo = self::db();
         if ($pdo->inTransaction()) return $fn();
         $pdo->beginTransaction();
-        try { $r = $fn(); $pdo->commit(); return $r; }
-        catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
+        try { $r = $fn(); $pdo->commit(); }
+        catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); self::$afterCommit = []; throw $e; }
+        $jobs = self::$afterCommit; self::$afterCommit = [];
+        foreach ($jobs as $job) { try { $job(); } catch (Throwable $e) { error_log('[RamanPhone] after-commit job failed: ' . $e->getMessage()); } }
+        return $r;
+    }
+
+    /** Runs $job after the current transaction commits (dropped on rollback), or right away when no transaction is open. */
+    public static function afterCommit(callable $job): void
+    {
+        if (self::db()->inTransaction()) self::$afterCommit[] = $job;
+        else $job();
     }
 }

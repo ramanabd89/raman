@@ -66,7 +66,7 @@ final class OtpiqService
         if ($last && $now - $last['created_at'] < self::RESEND_MS) throw new HttpException(429, 'otp_wait', ['retry_in' => (int)ceil((self::RESEND_MS - ($now - $last['created_at'])) / 1000)]);
         $perPhone = (int)Model::val('SELECT COUNT(*) FROM otp_codes WHERE phone = ? AND created_at > ?', [$phone, $now - 3600000]);
         $perIp = (int)Model::val('SELECT COUNT(*) FROM otp_codes WHERE ip = ? AND created_at > ?', [$ip, $now - 3600000]);
-        if ($perPhone >= 5 || $perIp >= 20) throw new HttpException(429, 'too_many_attempts');
+        if ($perPhone >= max(1, Setting::int('rl_otp_phone', 8)) || $perIp >= max(1, Setting::int('rl_otp_ip', 30))) throw new HttpException(429, 'too_many_attempts');
         $code = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
         $salt = rand_hex(8);
         Model::run('UPDATE otp_codes SET used = 1 WHERE phone = ? AND purpose = ? AND used = 0', [$phone, $purpose]);

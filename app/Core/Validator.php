@@ -2,7 +2,8 @@
 namespace App\Core;
 
 /**
- * Input validation. Rules: required, int, min:N, max:N, len:N (max length), in:a|b|c, phone, regex:/…/.
+ * Input validation. Rules: required, int, num, min:N / max:N (numeric value), min_len:N / max_len:N (string length),
+ * len:N (cut to N characters), in:a,b,c, phone, regex:/…/.
  * On failure: 422 invalid_input with the field names that failed.
  */
 final class Validator
@@ -24,11 +25,14 @@ final class Validator
                 [$name, $arg] = array_pad(explode(':', $r, 2), 2, null);
                 switch ($name) {
                     case 'int': $ok = is_numeric($v); $v = toint($v); break;
-                    case 'min': $ok = $ok && (is_numeric($v) ? $v >= (float)$arg : mb_strlen((string)$v) >= (int)$arg); break;
-                    case 'max': $ok = $ok && (is_numeric($v) ? $v <= (float)$arg : mb_strlen((string)$v) <= (int)$arg); break;
+                    case 'num': $ok = $ok && is_numeric($v); if ($ok) $v = num($v); break;
+                    case 'min': $ok = $ok && is_numeric($v) && (float)$v >= (float)$arg; break;
+                    case 'max': $ok = $ok && is_numeric($v) && (float)$v <= (float)$arg; break;
+                    case 'min_len': $ok = $ok && is_scalar($v) && mb_strlen(trim((string)$v)) >= (int)$arg; break;
+                    case 'max_len': $ok = $ok && is_scalar($v) && mb_strlen((string)$v) <= (int)$arg; break;
                     case 'len': $v = tostr($v, (int)$arg); break;
                     case 'in': $ok = $ok && in_array((string)$v, explode(',', (string)$arg), true); break;
-                    case 'phone': $v = norm_phone($v); $ok = $ok && strlen($v) >= 7; break;
+                    case 'phone': $v = norm_phone($v); $ok = $ok && is_valid_phone($v); break;
                     case 'regex': $ok = $ok && preg_match((string)$arg, (string)$v); break;
                 }
             }

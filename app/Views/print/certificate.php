@@ -17,6 +17,6 @@ $verify = url(Lang::current() . '/warranty/' . $w['code']);
   <p class="valid <?= $w['valid'] ? 'ok' : 'no' ?>"><?= e($w['valid'] ? __('print.valid_until', ['x' => $w['warranty_until']]) : __('print.expired')) ?></p>
   <div class="qr-box"><div class="qr" data-qr="<?= e($verify) ?>"></div><small><?= e(__('print.scan')) ?></small><div class="num url"><?= e($verify) ?></div></div>
 </div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-<script src="<?= e(path('js/print.js')) ?>"></script>
+<script src="<?= e(asset('vendor/qrcode/qrcode.js')) ?>"></script>
+<script src="<?= e(asset('js/print.js')) ?>"></script>
 </body></html>

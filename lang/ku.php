@@ -193,4 +193,5 @@ return [
     'used.box' => 'کارتۆن', 'used.charger' => 'شەحن', 'used.included' => 'هەیە', 'used.not_included' => 'نییە',
     'used.warranty' => 'گەرەنتی دووکان', 'used.warranty_days' => '{n} ڕۆژ', 'used.no_warranty' => 'بێ گەرەنتی',
     'used.grade_aplus' => 'نایاب — وەک نوێ', 'used.grade_a' => 'پاک — نیشانەی بەکارهێنانی زۆر کەم', 'used.grade_b' => 'باش — خەتی سووکی دیار', 'used.grade_c' => 'گونجاو — نیشانەی بەکارهێنانی دیار، بە تەواوی کار دەکات',
+    'install.csrf' => 'خولەکی فۆڕمەکە تەواو بوو، پەڕەکە نوێ بکەرەوە و دووبارە هەوڵبدەرەوە.',
 ];

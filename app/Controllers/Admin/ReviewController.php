@@ -9,7 +9,7 @@ use App\Models\Review;
 
 final class ReviewController extends Controller
 {
-    public function list(): array { return Review::adminList($this->qs('status')); }
+    public function list(): array { [$page, $limit] = \App\Core\Paginator::from($this->req->query, 50, 200); return Review::adminList($this->qs('status'), $page, $limit); }
     public function pending(): array { return ['n' => (int)Model::val("SELECT COUNT(*) FROM reviews WHERE status = 'pending'")]; }
     public function update(): array
     {

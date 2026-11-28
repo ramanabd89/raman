@@ -197,4 +197,5 @@ return [
     'used.box' => 'الكرتونة', 'used.charger' => 'الشاحن', 'used.included' => 'موجود', 'used.not_included' => 'غير موجود',
     'used.warranty' => 'ضمان المحل', 'used.warranty_days' => '{n} يوم', 'used.no_warranty' => 'بدون ضمان',
     'used.grade_aplus' => 'ممتاز — مثل الجديد', 'used.grade_a' => 'نظيف — آثار استخدام بسيطة جداً', 'used.grade_b' => 'جيد — خدوش خفيفة واضحة', 'used.grade_c' => 'مقبول — آثار استخدام واضحة، يشتغل تمام',
+    'install.csrf' => 'انتهت صلاحية النموذج، حدّث الصفحة وحاول مرة ثانية.',
 ];

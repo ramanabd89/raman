@@ -12,6 +12,10 @@ final class Banner extends Model
     public static function find(int $id): ?array { return self::one('SELECT * FROM banners WHERE id = ?', [$id]); }
     public static function values(array $b): array
     {
+        $bad = [];
+        if (media_url($b['image'] ?? '') === null) $bad[] = 'image';
+        if (link_url($b['link'] ?? '') === null) $bad[] = 'link';
+        if ($bad) throw new \App\Core\HttpException(422, 'invalid_input', ['fields' => $bad]);
         return array_map(fn($f) => $f === 'sort' ? toint($b['sort'] ?? 0) : ($f === 'active' ? (array_key_exists('active', $b) && ($b['active'] === false || $b['active'] === 0) ? 0 : 1) : tostr($b[$f] ?? '', 500)), self::FIELDS);
     }
     public static function create(array $b): int { self::run('INSERT INTO banners(' . implode(',', self::FIELDS) . ') VALUES(' . self::marks(self::FIELDS) . ')', self::values($b)); return self::lastId(); }

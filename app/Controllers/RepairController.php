@@ -64,6 +64,10 @@ final class RepairController extends Controller
     /** Public: repair certificate code (R…) or the IMEI of a phone bought here. No personal data. */
     public function warranty(): array
     {
+        // lookups by code/IMEI are rate limited per address and per /24 network (no guessing other people's codes)
+        $lim = max(5, \App\Models\Setting::int('rl_warranty', 30));
+        \App\Core\RateLimiter::gate('warranty:' . $this->req->ip, $lim, 900);
+        \App\Core\RateLimiter::gate('warrantynet:' . $this->req->subnetKey(), $lim * 4, 900);
         $code = tostr($this->req->param('code'), 20);
         if ($w = Repair::warranty($code)) return $w;
         if (preg_match('/^[\dA-Za-z]{8,20}$/', $code)) {

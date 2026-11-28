@@ -16,6 +16,9 @@ use App\Services\SearchService;
 /** Public catalogue API. */
 final class StorefrontController extends Controller
 {
+    /** Fresh CSRF token for a tab that sat idle (the cookie is (re)issued by the Kernel on every request). */
+    public function csrf(): array { return ['csrf' => Csrf::token()]; }
+
     // Read-mostly data comes from the file cache; admin changes clear it (CacheService::afterWrite).
     public function settings(): array { return CacheService::remember('settings', 'settings:public', 600, fn() => Setting::publicSettings()) + ['csrf' => Csrf::token()]; }
     public function categories(): array { return CacheService::remember('catalog', 'categories:tree', 900, fn() => Category::tree()); }
@@ -36,7 +39,13 @@ final class StorefrontController extends Controller
         $q = array_intersect_key(array_map('strval', array_filter($this->req->query, 'is_scalar')), array_flip(['category', 'q', 'used'])); ksort($q);
         return CacheService::remember('catalog', 'facets:' . http_build_query($q), 600, fn() => Product::facets($q));
     }
-    public function suggest(): array { return SearchService::suggest((string)$this->qs('q', '')); }
+    /** Live search: per-address limit per minute + 2-minute cache per query and language. */
+    public function suggest(): array
+    {
+        \App\Core\RateLimiter::gate('suggest:' . $this->req->ip, max(10, Setting::int('rl_suggest_min', 60)), 60);
+        $q = trim(tostr((string)$this->qs('q', ''), 80));
+        return CacheService::remember('catalog', 'suggest:' . \App\Core\Lang::current() . ':' . mb_strtolower($q), 120, fn() => SearchService::suggest($q));
+    }
 
     public function product(): array
     {

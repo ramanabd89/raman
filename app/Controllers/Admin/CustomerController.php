@@ -11,20 +11,37 @@ use App\Models\User;
 /** Customers (wallet, blocking) and staff roles (owner only). */
 final class CustomerController extends Controller
 {
-    public function list(): array { return User::adminList(tostr($this->qs('q', ''), 50)); }
+    public function list(): array
+    {
+        [$page, $limit] = \App\Core\Paginator::from($this->req->query, 50, 200);
+        return User::adminList(tostr($this->qs('q', ''), 50), $page, $limit);
+    }
+
+    /** Staff may only act on customers; staff accounts are managed by the owner (admin). Admin accounts by nobody but admins. */
+    private function guardTarget(array $target): void
+    {
+        $me = $this->user()['role'];
+        if ($me === 'admin') return;
+        if (Auth::isStaff($target['role'])) throw new HttpException(403, 'forbidden');
+    }
 
     public function update(): array
     {
         $id = $this->id();
         $u = User::find($id);
         if (!$u) throw new HttpException(404, 'not_found');
+        $this->guardTarget($u);
         $b = $this->req->body;
         if (isset($b['wallet']) && !in_array($this->user()['role'], ['admin', 'manager'], true)) throw new HttpException(403, 'forbidden');
         $wallet = isset($b['wallet']) ? max(0, toint($b['wallet'])) : (int)$u['wallet'];
         $blocked = isset($b['blocked']) ? ($b['blocked'] ? 1 : 0) : (int)$u['blocked'];
         if ($id === $this->uid() && $blocked) throw new HttpException(422, 'cannot_demote_self');
         $reason = isset($b['block_reason']) ? tostr($b['block_reason'], 200) : $u['block_reason'];
-        Model::run('UPDATE users SET wallet = ?, blocked = ?, block_reason = ? WHERE id = ?', [$wallet, $blocked, $reason, $id]);
+        Model::tx(function () use ($id, $u, $wallet, $blocked, $reason) {
+            Model::run('UPDATE users SET wallet = ?, blocked = ?, block_reason = ? WHERE id = ?', [$wallet, $blocked, $reason, $id]);
+            if ($wallet !== (int)$u['wallet']) \App\Models\Wallet::log($id, $wallet - (int)$u['wallet'], 'admin', null, 'admin: ' . $this->user()['name']);
+            if ($blocked) Model::run('DELETE FROM sessions WHERE user_id = ?', [$id]); // signed out everywhere, immediately
+        });
         $ch = [];
         if ($wallet !== (int)$u['wallet']) $ch['wallet'] = [$u['wallet'], $wallet];
         if ($blocked !== (int)$u['blocked']) $ch['blocked'] = [(bool)$u['blocked'], (bool)$blocked];

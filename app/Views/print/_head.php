@@ -9,6 +9,6 @@ use App\Core\Url;
   <meta name="rp-base" content="<?= e(Url::base()) ?>">
   <title><?= e($title) ?></title>
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="<?= e(path('css/print.css')) ?>">
+  <link rel="stylesheet" href="<?= e(asset('css/print.css')) ?>">
 </head>
 <body class="print-<?= $size === '80' ? 'thermal' : 'a4' ?>">

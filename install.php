@@ -21,6 +21,13 @@ header("Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-in
 $locked = is_file(ROOT . '/config.php');
 $errors = []; $done = null; $deleted = false;
 
+// CSRF: a random token in an HttpOnly, SameSite=Strict cookie must come back in the form (double submit).
+$https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
+$csrf = preg_match('/^[a-f0-9]{48}$/', (string)($_COOKIE['rp_install'] ?? '')) ? (string)$_COOKIE['rp_install'] : rand_hex(24);
+setcookie('rp_install', $csrf, ['expires' => time() + 3600, 'path' => '/', 'secure' => $https, 'httponly' => true, 'samesite' => 'Strict']);
+$csrfOk = ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || (isset($_COOKIE['rp_install'], $_POST['csrf']) && hash_equals((string)$_COOKIE['rp_install'], (string)$_POST['csrf']));
+if (!$csrfOk) { http_response_code(403); $errors[] = __('install.csrf'); $_POST['action'] = ''; }
+
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') === 'delete' && $locked) {
     $deleted = @unlink(__FILE__);
 }
@@ -33,7 +40,7 @@ if (!$locked && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action
         'store_name' => tostr($in('store_name'), 80), 'default_lang' => $in('default_lang', 'ku')];
     if (in_array(false, Installer::checks(), true)) $errors[] = __('install.fix_checks');
     if ($data['db_name'] === '' || $data['db_user'] === '') $errors[] = __('install.db_required');
-    if (strlen($data['admin_phone']) < 7) $errors[] = __('install.phone_required');
+    if (!is_valid_phone($data['admin_phone'])) $errors[] = __('install.phone_required');
     if (strlen($data['admin_password']) < 8 || $data['admin_password'] === 'admin123') $errors[] = __('install.password_rule');
     if (in_array($data['admin_path'], ['api', 'ku', 'ar', 'en', 'p', 'print', 'certificate', 'css', 'js', 'img', 'admin', 'uploads', 'vendor'], true)) $errors[] = __('install.path_reserved');
     if (!$errors) {
@@ -65,17 +72,17 @@ $v = fn($k, $d = '') => e($_POST[$k] ?? $d);
     <li><?= e(__('install.admin_at')) ?> <a href="<?= e($base . $done['admin_path']) ?>"><code><?= e($base . $done['admin_path']) ?></code></a> — <?= e(__('install.save_link')) ?></li>
     <li><?= e(__('install.next_steps')) ?></li>
   </ul>
-  <form method="post"><input type="hidden" name="action" value="delete"><input type="hidden" name="lang" value="<?= e($lang) ?>"><button class="btn danger"><?= e(__('install.delete_me')) ?></button></form>
+  <form method="post"><input type="hidden" name="csrf" value="<?= e($csrf) ?>"><input type="hidden" name="action" value="delete"><input type="hidden" name="lang" value="<?= e($lang) ?>"><button class="btn danger"><?= e(__('install.delete_me')) ?></button></form>
 <?php elseif ($locked): ?>
   <div class="good"><?= e(__('install.locked')) ?></div>
-  <form method="post"><input type="hidden" name="action" value="delete"><input type="hidden" name="lang" value="<?= e($lang) ?>"><button class="btn danger"><?= e(__('install.delete_me')) ?></button></form>
+  <form method="post"><input type="hidden" name="csrf" value="<?= e($csrf) ?>"><input type="hidden" name="action" value="delete"><input type="hidden" name="lang" value="<?= e($lang) ?>"><button class="btn danger"><?= e(__('install.delete_me')) ?></button></form>
 <?php else: ?>
   <p><?= e(__('install.intro')) ?></p>
   <h2><?= e(__('install.checks')) ?></h2>
   <ul class="checks"><?php foreach ($checks as $k => $ok): ?><li class="<?= $ok ? 'ok' : 'bad' ?>"><?= $ok ? '✔' : '✘' ?> <?= e(__('install.check_' . $k)) ?></li><?php endforeach; ?></ul>
   <?php foreach ($errors as $err): ?><div class="err"><?= e($err) ?></div><?php endforeach; ?>
   <form method="post" autocomplete="off">
-    <input type="hidden" name="action" value="install"><input type="hidden" name="lang" value="<?= e($lang) ?>">
+    <input type="hidden" name="csrf" value="<?= e($csrf) ?>"><input type="hidden" name="action" value="install"><input type="hidden" name="lang" value="<?= e($lang) ?>">
     <h2><?= e(__('install.database')) ?></h2>
     <label><?= e(__('install.db_host')) ?></label><input name="db_host" value="<?= $v('db_host', 'localhost') ?>" dir="ltr">
     <label><?= e(__('install.db_name')) ?></label><input name="db_name" value="<?= $v('db_name') ?>" dir="ltr" required placeholder="u123456789_store">

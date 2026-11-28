@@ -5,7 +5,11 @@ use App\Core\HttpException;
 use App\Core\Model;
 use App\Services\TelegramService;
 
-/** Orders: placing (server-side prices), cancelling (restock), status changes (cashback, referral reward). */
+/**
+ * Orders: placing (server-side prices, row locks on products, variants and the coupon), cancelling (restock, wallet and
+ * referral reversal), status changes (delivered_at, cashback on cash actually paid, referral reward). Every wallet change
+ * is written to wallet_transactions. Telegram messages are sent only after the transaction has committed.
+ */
 final class Order extends Model
 {
     public const STATUSES = ['pending', 'preparing', 'shipping', 'delivered', 'cancelled'];
@@ -26,21 +30,39 @@ final class Order extends Model
         return $o;
     }
 
-    public static function adminExtras(array $o): array
+    /**
+     * Items, trade-ins, blocked flag and earlier cancellations for a whole page of orders in 4 queries (no query per order).
+     * @param array[] $orders
+     */
+    public static function decorateAdmin(array $orders): array
     {
+        if (!$orders) return [];
+        $ids = array_column($orders, 'id');
+        $items = []; foreach (self::all('SELECT * FROM order_items WHERE order_id IN (' . self::marks($ids) . ') ORDER BY id', $ids) as $it) $items[$it['order_id']][] = $it;
+        $tids = array_values(array_filter(array_column($orders, 'tradein_id')));
+        $trades = []; if ($tids) foreach (self::all('SELECT id, label, estimate, final_value, status, answers FROM tradeins WHERE id IN (' . self::marks($tids) . ')', $tids) as $t) { $t['answers'] = obj(parse_json($t['answers'], [])); $trades[$t['id']] = $t; }
+        $uids = array_values(array_unique(array_filter(array_column($orders, 'user_id'))));
+        $blocked = []; if ($uids) foreach (self::all('SELECT id, blocked FROM users WHERE id IN (' . self::marks($uids) . ')', $uids) as $u) $blocked[$u['id']] = (bool)$u['blocked'];
+        $phones = array_values(array_unique(array_column($orders, 'phone')));
+        $canc = []; foreach (self::all("SELECT phone, id FROM orders WHERE status = 'cancelled' AND phone IN (" . self::marks($phones) . ')', $phones) as $r) $canc[$r['phone']][] = (int)$r['id'];
         $confirm = Setting::int('confirm_over');
-        $u = $o['user_id'] ? self::one('SELECT blocked FROM users WHERE id = ?', [$o['user_id']]) : null;
-        $o['high_value'] = $confirm > 0 && $o['total'] + $o['wallet_used'] >= $confirm;
-        $o['customer_blocked'] = (bool)($u['blocked'] ?? false);
-        $o['phone_cancelled'] = (int)self::val("SELECT COUNT(*) FROM orders WHERE phone = ? AND status = 'cancelled' AND id != ?", [$o['phone'], $o['id']]);
-        return $o;
+        return array_map(function ($o) use ($items, $trades, $blocked, $canc, $confirm) {
+            $o['items'] = $items[$o['id']] ?? [];
+            $o['tradein'] = $o['tradein_id'] ? ($trades[$o['tradein_id']] ?? null) : null;
+            $o['high_value'] = $confirm > 0 && $o['total'] + $o['wallet_used'] >= $confirm;
+            $o['customer_blocked'] = $blocked[$o['user_id']] ?? false;
+            $o['phone_cancelled'] = count(array_filter($canc[$o['phone']] ?? [], fn($id) => $id !== (int)$o['id']));
+            return $o;
+        }, $orders);
     }
+    public static function adminExtras(array $o): array { return self::decorateAdmin([$o])[0]; }
 
     public static function delivery(string $city, int $subtotal): int
     {
         $zones = Setting::zones();
+        if ($city === '') throw new HttpException(422, 'invalid_city');
         $zone = null; foreach ($zones as $z) if ($z['name'] === $city) { $zone = $z; break; }
-        if ($zones && $city !== '' && !$zone) throw new HttpException(422, 'invalid_city');
+        if ($zones && !$zone) throw new HttpException(422, 'invalid_city');
         $free = Setting::int('free_delivery_over');
         if ($free && $subtotal >= $free) return 0;
         return $zone ? max(0, toint($zone['fee'])) : Setting::int('delivery_fee');
@@ -49,32 +71,49 @@ final class Order extends Model
     /** Places the order inside a transaction; all prices, discounts and stock come from the database. */
     public static function place(array $user, array $in): array
     {
-        $items = array_slice(is_array($in['items'] ?? null) ? $in['items'] : [], 0, 50);
+        $items = array_slice(is_array($in['items'] ?? null) ? $in['items'] : [], 0, max(1, Setting::int('max_cart_items', 50)));
+        $maxQty = max(1, Setting::int('max_item_qty', 99));
         $name = tostr($in['name'] ?? '', 80) ?: $user['name'];
-        $phone = norm_phone($in['phone'] ?? '') ?: $user['phone'];
+        $phone = norm_phone(($in['phone'] ?? '') !== '' ? $in['phone'] : $user['phone']);
         $city = tostr($in['city'] ?? '', 60);
         $address = tostr($in['address'] ?? '', 300);
         if (!$items) throw new HttpException(422, 'cart_empty');
+        if (!is_valid_phone($phone)) throw new HttpException(422, 'invalid_input', ['fields' => ['phone']]);
         if ($city === '' || $address === '') throw new HttpException(422, 'invalid_input', ['fields' => $city === '' ? ['city'] : ['address']]);
         if ($user['blocked']) throw new HttpException(403, 'account_blocked');
+        self::delivery($city, 0); // unknown city → 422 before anything is locked
+        // pending orders are limited per account AND per delivery phone (several accounts can't hoard one used phone)
         $maxPending = Setting::int('max_pending_orders', 2);
-        if ($maxPending > 0 && (int)self::val("SELECT COUNT(*) FROM orders WHERE user_id = ? AND status = 'pending'", [$user['id']]) >= $maxPending) throw new HttpException(429, 'too_many_pending');
+        if ($maxPending > 0 && (int)self::val("SELECT COUNT(*) FROM orders WHERE status = 'pending' AND (user_id = ? OR phone = ?)", [$user['id'], $phone]) >= $maxPending) throw new HttpException(429, 'too_many_pending');
 
-        $order = self::tx(function () use ($user, $in, $items, $name, $phone, $city, $address) {
+        $order = self::tx(function () use ($user, $in, $items, $name, $phone, $city, $address, $maxQty) {
             $subtotal = 0; $lines = [];
+            $ids = array_values(array_unique(array_map(fn($it) => toint($it['id'] ?? 0), $items)));
+            sort($ids); // same lock order in every transaction: no deadlocks between two checkouts
+            $locked = [];
+            foreach (self::all('SELECT * FROM products WHERE id IN (' . self::marks($ids) . ') AND active = 1 ORDER BY id FOR UPDATE', $ids) as $row) $locked[$row['id']] = $row;
+            $allVariants = [];
+            foreach (self::all('SELECT * FROM product_variants WHERE product_id IN (' . self::marks($ids) . ') ORDER BY product_id, sort, id FOR UPDATE', $ids) as $v) $allVariants[$v['product_id']][] = $v;
+            $taken = []; // stock already used by earlier lines of this same order
             foreach ($items as $it) {
-                $qty = max(1, min(toint($it['qty'] ?? 1, 1), 99));
-                $p = self::one('SELECT * FROM products WHERE id = ? AND active = 1 FOR UPDATE', [toint($it['id'] ?? 0)]);
+                $qty = max(1, min(toint($it['qty'] ?? 1, 1), $maxQty));
+                $p = $locked[toint($it['id'] ?? 0)] ?? null;
                 if (!$p) throw new HttpException(409, 'product_unavailable');
-                $variants = Product::variants((int)$p['id']);
+                $variants = $allVariants[$p['id']] ?? [];
                 $price = $p['price']; $variant = null;
                 if ($variants) {
                     foreach ($variants as $v) if ($v['id'] === toint($it['variant_id'] ?? 0)) $variant = $v;
                     if (!$variant) throw new HttpException(422, 'choose_variant', ['detail' => $p['name_ku']]);
-                    if ($variant['stock'] < $qty) throw new HttpException(409, 'out_of_stock', ['detail' => "{$p['name_ku']} ({$variant['label']})"]);
+                    $k = 'v' . $variant['id'];
+                    if ($variant['stock'] - ($taken[$k] ?? 0) < $qty) throw new HttpException(409, 'out_of_stock', ['detail' => "{$p['name_ku']} ({$variant['label']})"]);
+                    $taken[$k] = ($taken[$k] ?? 0) + $qty;
                     $price = $variant['price'];
                     self::run('UPDATE product_variants SET stock = stock - ? WHERE id = ?', [$qty, $variant['id']]);
-                } elseif ($p['stock'] < $qty) throw new HttpException(409, 'out_of_stock', ['detail' => $p['name_ku']]);
+                } else {
+                    $k = 'p' . $p['id'];
+                    if ($p['stock'] - ($taken[$k] ?? 0) < $qty) throw new HttpException(409, 'out_of_stock', ['detail' => $p['name_ku']]);
+                    $taken[$k] = ($taken[$k] ?? 0) + $qty;
+                }
                 self::run('UPDATE products SET stock = stock - ?, sold = sold + ? WHERE id = ?', [$qty, $qty, $p['id']]);
                 $subtotal += $price * $qty;
                 $lines[] = ['p' => $p, 'qty' => $qty, 'price' => $price, 'variant' => $variant];
@@ -83,7 +122,7 @@ final class Order extends Model
             $net = $subtotal - $bundleOff; // coupon, delivery and trade-in all work on the bundle price
             $discount = 0; $code = null;
             if (!empty($in['coupon'])) {
-                $c = Coupon::evaluate($in['coupon'], (int)$user['id'], $net);
+                $c = Coupon::evaluate($in['coupon'], (int)$user['id'], $net, ['phone' => $phone, 'lines' => $lines, 'lock' => true]);
                 $discount = $c['discount']; $code = $c['coupon']['code'];
                 self::run('UPDATE coupons SET uses = uses + 1 WHERE id = ?', [$c['coupon']['id']]);
             }
@@ -116,11 +155,11 @@ final class Order extends Model
                     [$user['id'], $oid, $tradein['model']['id'], $tradein['label'], json_enc(obj($tradein['answers'])), $tradein['estimate']]);
                 self::run('UPDATE orders SET tradein_id = ?, tradein_credit = ? WHERE id = ?', [self::lastId(), $credit, $oid]);
             }
-            if ($walletUsed) self::run('UPDATE users SET wallet = wallet - ? WHERE id = ?', [$walletUsed, $user['id']]);
+            if ($walletUsed) Wallet::change((int)$user['id'], -$walletUsed, 'spend', $oid);
             return self::find($oid);
         });
         $full = self::withItems($order);
-        TelegramService::newOrder($full);
+        TelegramService::newOrder($full); // after commit: no network call while rows were locked
         return $full;
     }
 
@@ -131,8 +170,9 @@ final class Order extends Model
             if ($it['variant_id']) self::run('UPDATE product_variants SET stock = stock + ? WHERE id = ?', [$it['qty'], $it['variant_id']]);
             if ($it['product_id']) StockMovement::record((int)$it['product_id'], $it['variant_id'], (int)$it['qty'], 'cancel', "#{$o['id']}", $userName);
         }
-        if ($o['cashback'] && $o['user_id']) self::run('UPDATE users SET wallet = GREATEST(wallet - ?, 0) WHERE id = ?', [$o['cashback'], $o['user_id']]);
-        if ($o['wallet_used'] && $o['user_id']) self::run('UPDATE users SET wallet = wallet + ? WHERE id = ?', [$o['wallet_used'], $o['user_id']]);
+        if ($o['cashback'] && $o['user_id']) { Wallet::change((int)$o['user_id'], -(int)$o['cashback'], 'cashback_reversal', (int)$o['id']); self::run('UPDATE orders SET cashback = 0 WHERE id = ?', [$o['id']]); }
+        if ($o['wallet_used'] && $o['user_id']) Wallet::change((int)$o['user_id'], (int)$o['wallet_used'], 'refund', (int)$o['id']);
+        Referral::onCancelled($o);
         if ($o['coupon_code']) self::run('UPDATE coupons SET uses = GREATEST(uses - 1, 0) WHERE code = ?', [$o['coupon_code']]);
         if ($o['tradein_id']) self::run("UPDATE tradeins SET status = 'cancelled', updated_at = UTC_TIMESTAMP() WHERE id = ?", [$o['tradein_id']]);
     }
@@ -140,7 +180,11 @@ final class Order extends Model
     public static function cancelByCustomer(array $o, array $user): array
     {
         if ($o['status'] !== 'pending') throw new HttpException(409, 'cannot_cancel');
-        self::tx(function () use ($o, $user) { self::cancelEffects($o, $user['name']); self::run("UPDATE orders SET status = 'cancelled', updated_at = UTC_TIMESTAMP() WHERE id = ?", [$o['id']]); });
+        self::tx(function () use ($o, $user) {
+            $o = self::one('SELECT * FROM orders WHERE id = ? FOR UPDATE', [$o['id']]);
+            if ($o['status'] !== 'pending') throw new HttpException(409, 'cannot_cancel');
+            self::cancelEffects($o, $user['name']); self::run("UPDATE orders SET status = 'cancelled', updated_at = UTC_TIMESTAMP() WHERE id = ?", [$o['id']]);
+        });
         TelegramService::event('tg_order_cancelled', 'tg.order_cancelled', ['id' => $o['id'], 'name' => $o['customer_name'], 'phone' => $o['phone']]);
         return self::withItems(self::find((int)$o['id']));
     }
@@ -151,21 +195,20 @@ final class Order extends Model
         if (!in_array($status, self::STATUSES, true)) throw new HttpException(422, 'invalid_status');
         if ($o['status'] === 'cancelled' && $status !== 'cancelled') throw new HttpException(409, 'order_cancelled');
         self::tx(function () use ($o, $status, $note, $byName) {
+            $o = self::one('SELECT * FROM orders WHERE id = ? FOR UPDATE', [$o['id']]); // fresh row: two admins can't pay cashback twice
+            if ($o['status'] === 'cancelled' && $status !== 'cancelled') throw new HttpException(409, 'order_cancelled');
             if ($status === 'cancelled' && $o['status'] !== 'cancelled') self::cancelEffects($o, $byName);
-            self::run('UPDATE orders SET status = ?, admin_note = COALESCE(?, admin_note), updated_at = UTC_TIMESTAMP() WHERE id = ?', [$status, $note, $o['id']]);
-            $pct = num(Setting::get('cashback_percent'));
-            if ($status === 'delivered' && $o['user_id'] && !$o['cashback'] && $pct > 0) {
-                $base = $o['subtotal'] - $o['bundle_discount'] - $o['discount'];
-                $cb = (int)floor(($base * min($pct, 50)) / 100);
-                if ($cb > 0) { self::run('UPDATE users SET wallet = wallet + ? WHERE id = ?', [$cb, $o['user_id']]); self::run('UPDATE orders SET cashback = ? WHERE id = ?', [$cb, $o['id']]); }
-            }
-            if ($status === 'delivered' && $o['user_id']) {
-                $u = self::one('SELECT * FROM users WHERE id = ?', [$o['user_id']]);
-                if ($u && $u['referred_by'] && !$u['referral_paid']) {
-                    $reward = Setting::int('referral_reward');
-                    if ($reward > 0) self::run('UPDATE users SET wallet = wallet + ? WHERE id = ?', [$reward, $u['referred_by']]);
-                    self::run('UPDATE users SET referral_paid = 1 WHERE id = ?', [$u['id']]);
+            // delivered_at is written once, the first time the order is delivered (revenue and reports use it, never updated_at)
+            self::run('UPDATE orders SET status = ?, admin_note = COALESCE(?, admin_note), updated_at = UTC_TIMESTAMP(),
+                delivered_at = CASE WHEN ? = \'delivered\' AND delivered_at IS NULL THEN UTC_TIMESTAMP() ELSE delivered_at END WHERE id = ?', [$status, $note, $status, $o['id']]);
+            if ($status === 'delivered' && $o['status'] !== 'delivered' && $o['user_id']) {
+                // cashback only on cash actually paid for products: never on wallet money or trade-in credit (no endless loop)
+                $pct = min(max(num(Setting::get('cashback_percent')), 0), 50);
+                if (!$o['cashback'] && $pct > 0) {
+                    $cb = (int)floor(Referral::netCash($o) * $pct / 100);
+                    if ($cb > 0) { Wallet::change((int)$o['user_id'], $cb, 'cashback', (int)$o['id']); self::run('UPDATE orders SET cashback = ? WHERE id = ?', [$cb, $o['id']]); }
                 }
+                Referral::onDelivered($o);
             }
         });
     }
@@ -175,6 +218,9 @@ final class Order extends Model
     {
         $imei = preg_replace('/[^\dA-Za-z]/', '', $imei);
         if ($imei !== '' && (strlen($imei) < 8 || strlen($imei) > 20)) throw new HttpException(422, 'invalid_input', ['fields' => ['imei']]);
+        // the same device can't be "sold" on two live orders (a cancelled order frees its IMEI)
+        if ($imei !== '' && self::one("SELECT 1 FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE oi.imei = ? AND oi.id != ? AND o.status != 'cancelled'", [$imei, $itemId]))
+            throw new HttpException(409, 'imei_in_use');
         if (!self::run('UPDATE order_items SET imei = ? WHERE id = ? AND order_id = ?', [$imei ?: null, $itemId, $orderId]) && !self::one('SELECT 1 FROM order_items WHERE id = ? AND order_id = ?', [$itemId, $orderId])) throw new HttpException(404, 'not_found');
     }
 
@@ -185,6 +231,6 @@ final class Order extends Model
         return ['by_status' => $by,
             'total_spent' => (int)self::val("SELECT COALESCE(SUM(total + wallet_used), 0) FROM orders WHERE user_id = ? AND status = 'delivered'", [$uid]),
             'orders' => (int)self::val('SELECT COUNT(*) FROM orders WHERE user_id = ?', [$uid]),
-            'invited' => (int)self::val('SELECT COUNT(*) FROM users WHERE referred_by = ?', [$uid])];
+            'invited' => (int)self::val('SELECT COUNT(*) FROM referrals WHERE inviter_id = ?', [$uid])];
     }
 }

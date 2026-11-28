@@ -44,10 +44,21 @@ final class Request
         $remote = (string)($_SERVER['REMOTE_ADDR'] ?? '');
         try { $trust = Setting::get('trust_proxy') === '1'; } catch (\Throwable) { $trust = false; }
         if ($trust) {
-            if (!empty($_SERVER['HTTP_CF_CONNECTING_IP'])) return (string)$_SERVER['HTTP_CF_CONNECTING_IP'];
-            if (!empty($_SERVER['HTTP_X_FORWARDED_FOR'])) return trim(explode(',', (string)$_SERVER['HTTP_X_FORWARDED_FOR'])[0]);
+            $public = fn($ip) => filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
+            $cf = trim((string)($_SERVER['HTTP_CF_CONNECTING_IP'] ?? ''));
+            if ($cf !== '' && $public($cf)) return $cf;
+            // X-Forwarded-For: client, proxy1, proxy2 — the first public address is the visitor
+            foreach (explode(',', (string)($_SERVER['HTTP_X_FORWARDED_FOR'] ?? '')) as $ip) { $ip = trim($ip); if ($ip !== '' && $public($ip)) return $ip; }
         }
-        return $remote;
+        return filter_var($remote, FILTER_VALIDATE_IP) !== false ? $remote : '0.0.0.0';
+    }
+
+    /** "/24" network of an IPv4 address, "/48" of IPv6 — used so one carrier NAT pool shares a softer limit. */
+    public static function subnet(string $ip): string
+    {
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) return implode('.', array_slice(explode('.', $ip), 0, 3)) . '.0/24';
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) { $b = inet_pton($ip); return inet_ntop(substr($b, 0, 6) . str_repeat("\0", 10)) . '/48'; }
+        return $ip;
     }
 
     public function header(string $name): string
@@ -63,5 +74,6 @@ final class Request
     public function q(string $key, $default = null) { return $this->query[$key] ?? $default; }
     public function param(string $key): string { return (string)($this->params[$key] ?? ''); }
     public function isApi(): bool { return strncmp($this->path, '/api/', 5) === 0 || $this->path === '/api'; }
+    public function subnetKey(): string { return self::subnet($this->ip); }
     public function uid(): int { return (int)($this->user['id'] ?? 0); }
 }

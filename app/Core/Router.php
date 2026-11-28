@@ -27,7 +27,7 @@ final class Router
         foreach ($this->routes as [$method, $re, $handler, $middleware]) {
             if (!preg_match($re, $req->path, $m)) continue;
             if ($method !== $req->method) { $allowed[] = $method; continue; }
-            foreach ($m as $k => $v) if (is_string($k)) $req->params[$k] = $v;
+            foreach ($m as $k => $v) if (is_string($k)) $req->params[$k] = rawurldecode($v);
             foreach ($middleware as $mw) (new $mw())->handle($req);
             [$class, $action] = $handler;
             return (new $class($req))->$action();
