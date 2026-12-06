@@ -42,8 +42,8 @@ INSERT INTO `products` (`id`, `category_id`, `name_ku`, `name_ar`, `name_en`, `d
 (18, 17, 'هۆڵدەری مۆبایل بۆ ئۆتۆمبێل', 'حامل موبايل للسيارة', 'Magnetic Car Phone Holder', 'هۆڵدەری مۆبایل بۆ ئۆتۆمبێل — ئۆریجیناڵ، بە گەرەنتی.', 'حامل موبايل للسيارة — أصلي مع ضمان.', 'Magnetic Car Phone Holder — 100% original with warranty.', 'Baseus', 18000, 22000, 30, '/uploads/p18.svg', '[]', 0, 0, 0, 55, 1, '2026-11-27 12:44:58', 0, NULL, NULL, ' هولدهري موبايل بو اوتومبيل حامل موبايل للسياره magnetic car phone holder baseus اهكسسواري اوتومبيل اكسسوارات السياره car accessories ', NULL, '[]', '[]', '{}', 0, 0, NULL);
 
 INSERT INTO `banners` (`id`, `tag_ku`, `tag_ar`, `tag_en`, `title_ku`, `title_ar`, `title_en`, `subtitle_ku`, `subtitle_ar`, `subtitle_en`, `image`, `link`, `sort`, `active`) VALUES
-(1, 'نوێ', 'جديد', 'New', 'ئایفۆن ١٦ گەیشت', 'وصل آيفون 16', 'iPhone 16 is here', 'باشترین نرخ لە کوردستان', 'أفضل سعر في كردستان', 'Best price in town', '/uploads/banner1.svg', '#/category/1', 0, 1),
-(2, 'پرفرۆشترین', 'الأكثر مبيعاً', 'Best seller', 'دەنگی ڕوون، بێوایەر', 'صوت نقي، لاسلكي', 'Pure sound, no wires', 'ئێرپۆد و هێدفۆن بە داشکاندن', 'سماعات بخصومات', 'Earbuds & headphones on sale', '/uploads/banner2.svg', '#/category/9', 1, 1);
+(1, 'نوێ', 'جديد', 'New', 'ئایفۆن ١٦ گەیشت', 'وصل آيفون 16', 'iPhone 16 is here', 'باشترین نرخ لە کوردستان', 'أفضل سعر في كردستان', 'Best price in town', '/uploads/banner1.svg', '/category/1', 0, 1),
+(2, 'پرفرۆشترین', 'الأكثر مبيعاً', 'Best seller', 'دەنگی ڕوون، بێوایەر', 'صوت نقي، لاسلكي', 'Pure sound, no wires', 'ئێرپۆد و هێدفۆن بە داشکاندن', 'سماعات بخصومات', 'Earbuds & headphones on sale', '/uploads/banner2.svg', '/category/9', 1, 1);
 
 INSERT INTO `settings` (`key`, `value`) VALUES
 ('store_name', 'RamanPhone'),

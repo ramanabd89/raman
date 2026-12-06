@@ -2,7 +2,7 @@
 namespace App\Config;
 
 /**
- * Reads config.php (written by install.php). Only things needed before the database is reachable live here:
+ * Reads config.php (created from config.sample.php). Only things needed before the database is reachable live here:
  * database login, secret admin address, optional fixed site URL, environment. Everything else (OTPIQ, Telegram,
  * store info…) is edited in Admin → Settings and stored in the `settings` table.
  * Environment variables RP_<KEY> override the file (handy for staging/tests).

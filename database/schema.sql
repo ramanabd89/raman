@@ -274,6 +274,7 @@ CREATE TABLE IF NOT EXISTS `repairs` (
   `status` VARCHAR(191) NOT NULL DEFAULT 'booked',
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `delivered_at` DATETIME NULL,
   `lat` DOUBLE,
   `lng` DOUBLE,
   `loc_accuracy` BIGINT,
@@ -282,6 +283,7 @@ CREATE TABLE IF NOT EXISTS `repairs` (
   PRIMARY KEY (`id`),
   KEY `idx_repairs_phone` (`phone`),
   KEY `idx_repairs_appt` (`appointment`(16)),
+  KEY `idx_repairs_delivered` (`delivered_at`),
   UNIQUE KEY `uq_repairs_code` (`code`),
   KEY `idx_repairs_user` (`user_id`),
   CONSTRAINT `fk_repairs_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL

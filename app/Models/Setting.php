@@ -18,7 +18,7 @@ final class Setting extends Model
 
     /** Editable by the owner but never public. */
     public const PRIVATE = ['max_pending_orders', 'confirm_over', 'usd_rate', 'usd_round', 'min_profit', 'low_stock_threshold', 'trust_proxy',
-        'repair_pickup', 'repair_pickup_fee', 'repair_free_diagnosis', 'repair_honest_pct', 'repair_open', 'repair_close', 'repair_closed_days', 'repair_slot_capacity',
+        'repair_pickup', 'repair_pickup_fee', 'repair_free_diagnosis', 'repair_honest_pct', 'repair_open', 'repair_close', 'repair_closed_days', 'repair_slot_capacity', 'repair_sms_notify',
         'otpiq_api_key', 'otpiq_provider', 'otp_test_mode', 'otp_allowed_prefixes',
         'telegram_enabled', 'telegram_bot_token', 'telegram_chat_id', 'telegram_lang',
         'tg_new_order', 'tg_high_value', 'tg_order_cancelled', 'tg_new_repair', 'tg_repair_decision', 'tg_repair_comment', 'tg_low_stock',

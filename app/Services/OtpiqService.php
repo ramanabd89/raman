@@ -100,4 +100,26 @@ final class OtpiqService
         self::deliver($intl, $code);
         return ['ok' => true, 'phone' => $intl, 'test_mode' => self::testMode()] + (self::testMode() ? ['dev_code' => $code] : []);
     }
+
+    /** Optional SMS alert when staff replies to a repair or requests extra approval (never blocks or throws on failure). */
+    public static function notifyRepair(array $repair, string $kind, ?int $extraPrice = null): void
+    {
+        if (!Setting::on('repair_sms_notify') || !self::configured()) return;
+        $intl = self::normalize((string)($repair['phone'] ?? ''));
+        if ($intl === '') return;
+        $lang = in_array(Setting::get('telegram_lang', ''), ['ku', 'ar', 'en'], true) ? Setting::get('telegram_lang') : Setting::get('default_lang', 'ku');
+        $key = $kind === 'extra' ? 'sms.repair_extra' : 'sms.repair_reply';
+        $msg = __($key, ['code' => $repair['code'] ?? '', 'price' => iqd((int)$extraPrice)], $lang);
+        if (self::testMode()) { error_log("[OTP repair notify] $intl: $msg"); return; }
+        $keyApi = Setting::get('otpiq_api_key');
+        if ($keyApi === '') return;
+        $provider = in_array(Setting::get('otpiq_provider', 'auto'), self::PROVIDERS, true) ? Setting::get('otpiq_provider', 'auto') : 'auto';
+        try {
+            [$st, $body] = HttpClient::post(self::ENDPOINT, ['Authorization: Bearer ' . $keyApi, 'Content-Type: application/json', 'Accept: application/json'],
+                json_encode(['phoneNumber' => $intl, 'smsType' => 'custom', 'provider' => $provider, 'customMessage' => $msg]), 6);
+            if ($st < 200 || $st >= 300) error_log("OTPIQ repair notify $st: " . substr($body, 0, 300));
+        } catch (\Throwable $e) {
+            error_log('OTPIQ repair notify failed: ' . $e->getMessage());
+        }
+    }
 }

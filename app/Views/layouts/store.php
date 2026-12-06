@@ -83,6 +83,14 @@ $boot['csrf'] = \App\Core\Csrf::token();
 
   <script type="application/json" id="rp-boot"><?= json_encode($boot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
   <script src="<?= e(asset('js/i18n.js')) ?>" defer></script>
-  <script src="<?= e(asset('js/app.js')) ?>" defer></script>
+  <script src="<?= e(asset('js/store/core.js')) ?>" defer></script>
+  <script src="<?= e(asset('js/store/chrome.js')) ?>" defer></script>
+  <script src="<?= e(asset('js/store/cart.js')) ?>" defer></script>
+  <script src="<?= e(asset('js/store/catalog.js')) ?>" defer></script>
+  <script src="<?= e(asset('js/store/product.js')) ?>" defer></script>
+  <script src="<?= e(asset('js/store/account.js')) ?>" defer></script>
+  <script src="<?= e(asset('js/store/repair.js')) ?>" defer></script>
+  <script src="<?= e(asset('js/store/tools.js')) ?>" defer></script>
+  <script src="<?= e(asset('js/store/main.js')) ?>" defer></script>
 </body>
 </html>

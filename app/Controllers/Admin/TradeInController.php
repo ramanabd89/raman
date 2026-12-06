@@ -34,7 +34,7 @@ final class TradeInController extends Controller
         AuditLog::add($this->req, 'tradein_rules', $out);
         return ['rules' => $out, 'enabled' => Setting::on('tradein_enabled')];
     }
-    public function list(): array { return TradeIn::adminList(); }
+    public function list(): array { [$page, $limit] = \App\Core\Paginator::from($this->req->query, 50, 200); return TradeIn::adminList($page, $limit); }
 
     /** "List as used phone": accepted trade-in → hidden draft product to finish in the product form. */
     public function listUsed(): array

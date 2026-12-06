@@ -139,7 +139,7 @@ final class SeoService
         $items = [];
         foreach (array_values($products) as $i => $p) {
             $path = 'product/' . \App\Models\Product::urlKey($p);
-            $item = ['@type' => 'Product', 'name' => self::L($p, 'name'), 'url' => self::pageUrl(Lang::current(), $path), 'itemCondition' => 'https://schema.org/UsedCondition',
+            $item = ['@type' => 'Product', 'name' => self::L($p, 'name'), 'url' => self::pageUrl(Lang::current(), $path),
                 'offers' => ['@type' => 'Offer', 'price' => (string)(int)$p['price'], 'priceCurrency' => 'IQD', 'itemCondition' => 'https://schema.org/UsedCondition',
                     'availability' => $p['stock'] > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock']];
             if ($img = self::imageUrl($p['image'] ?? null)) $item['image'] = $img;

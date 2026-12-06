@@ -240,10 +240,11 @@ final class Repair extends Model
         $until = $r['warranty_until'];
         if ($status === 'delivered' && $r['status'] !== 'delivered' && $r['extra_status'] !== 'rejected' && $r['warranty_days'] > 0) $until = gmdate('Y-m-d', time() + self::IRAQ_OFFSET + $r['warranty_days'] * 86400);
         self::tx(function () use ($r, $b, $status, $final, $photos, $until, $by) {
-            self::run('UPDATE repairs SET status = ?, technician = ?, imei = ?, final_price = ?, parts_cost = ?, photos = ?, old_part_returned = ?, warranty_until = ?, updated_at = UTC_TIMESTAMP() WHERE id = ?', [
+            self::run("UPDATE repairs SET status = ?, technician = ?, imei = ?, final_price = ?, parts_cost = ?, photos = ?, old_part_returned = ?, warranty_until = ?, updated_at = UTC_TIMESTAMP(),
+                delivered_at = CASE WHEN ? = 'delivered' AND delivered_at IS NULL THEN UTC_TIMESTAMP() ELSE delivered_at END WHERE id = ?", [
                 $status, array_key_exists('technician', $b) ? tostr($b['technician'], 60) : $r['technician'], array_key_exists('imei', $b) ? (tostr($b['imei'], 20) ?: null) : $r['imei'],
                 $final, array_key_exists('parts_cost', $b) && $b['parts_cost'] !== '' && $b['parts_cost'] !== null ? max(0, toint($b['parts_cost'])) : $r['parts_cost'], $photos,
-                array_key_exists('old_part_returned', $b) ? ($b['old_part_returned'] ? 1 : 0) : $r['old_part_returned'], $until, $r['id']]);
+                array_key_exists('old_part_returned', $b) ? ($b['old_part_returned'] ? 1 : 0) : $r['old_part_returned'], $until, $status, $r['id']]);
             if ($status !== $r['status'] || !empty($b['note'])) self::event((int)$r['id'], $status, tostr($b['note'] ?? '', 300) ?: null, $by);
         });
         return $status;

@@ -81,8 +81,8 @@ final class RepairController extends Controller
         $code = tostr($this->req->param('code'), 20);
         if ($w = Repair::warranty($code)) return $w;
         if (preg_match('/^[\dA-Za-z]{8,20}$/', $code)) {
-            $s = Model::one("SELECT oi.name, oi.variant_label, oi.imei, o.updated_at FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE oi.imei = ? AND o.status = 'delivered' ORDER BY o.id DESC LIMIT 1", [$code]);
-            if ($s) return ['kind' => 'sale', 'code' => $s['imei'], 'model' => trim($s['name'] . ' ' . ($s['variant_label'] ?? '')), 'sold_at' => substr($s['updated_at'], 0, 10), 'valid' => true];
+            $s = Model::one("SELECT oi.name, oi.variant_label, oi.imei, COALESCE(o.delivered_at, o.updated_at) sold_at FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE oi.imei = ? AND o.status = 'delivered' ORDER BY o.id DESC LIMIT 1", [$code]);
+            if ($s) return ['kind' => 'sale', 'code' => $s['imei'], 'model' => trim($s['name'] . ' ' . ($s['variant_label'] ?? '')), 'sold_at' => substr($s['sold_at'], 0, 10), 'valid' => true];
         }
         throw new HttpException(404, 'not_found');
     }

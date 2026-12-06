@@ -8,12 +8,16 @@ use App\Services\BackupService;
 use App\Services\CacheService;
 use Throwable;
 
-/** Request lifecycle: install check → headers → schema upgrade → language → session → API router or server-rendered page. */
+/** Request lifecycle: config check → headers → schema upgrade → language → session → API router or server-rendered page. */
 final class Kernel
 {
     public static function run(): void
     {
-        if (!Config::exists()) Response::redirect(Url::base() . 'install.php');
+        if (!Config::exists()) {
+            http_response_code(503);
+            if (strncmp(Url::requestPath(), '/api/', 5) === 0) Response::json(['error' => 'not_configured', 'message' => 'Copy config.sample.php to config.php with your MySQL details and import database/ramanphone.sql.'], 503);
+            Response::html('<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><title>Configuration required</title><body style="font-family:sans-serif;max-width:560px;margin:60px auto;padding:0 16px;line-height:1.7"><h2>Store configuration missing</h2><p>1. Import <code>database/ramanphone.sql</code> into your MySQL database in phpMyAdmin.<br>2. Copy <code>config.sample.php</code> to <code>config.php</code> and fill in your Hostinger database credentials.</p></body>', 503, true);
+        }
         Response::securityHeaders();
         $isApi = strncmp(Url::requestPath(), '/api/', 5) === 0;
         try {

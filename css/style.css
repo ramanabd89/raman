@@ -123,8 +123,8 @@ img { display: block; max-width: 100%; }
 .p-card .img { position: relative; aspect-ratio: 1; background: #F4F5F8; }
 .p-card .img img { width: 100%; height: 100%; object-fit: cover; }
 .p-card.soldout .img img { filter: grayscale(.6) blur(1px); opacity: .6; }
-.p-card .body { padding: 12px 14px 14px; display: flex; flex-direction: column; flex: 1; }
-.p-card .nm { font-weight: 700; font-size: 15px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 45px; margin-bottom: 10px; }
+.p-card .body { padding: 12px 12px 14px; display: flex; flex-direction: column; flex: 1; }
+.p-card .nm { font-weight: 700; font-size: 14.5px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.9em; margin-bottom: 4px; }
 .p-card .foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .price { font-weight: 800; font-size: 18px; white-space: nowrap; }
 .price small { font-size: 12px; color: var(--ink-2); font-weight: 600; margin-inline-start: 3px; }
@@ -447,14 +447,16 @@ table.specs tr:last-child th, table.specs tr:last-child td { border-bottom: 0; }
 
 /* home promo tiles */
 .promo-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0 0 20px; }
-.promo-tile { border-radius: 20px; padding: 16px; color: #fff; display: flex; flex-direction: column; gap: 4px; min-height: 120px; box-shadow: var(--shadow); position: relative; overflow: hidden; }
+.promo-tile { border-radius: 16px; padding: 12px 14px; color: #fff; border: 1px solid transparent; display: flex; align-items: center; gap: 10px; min-height: 0; box-shadow: var(--shadow); position: relative; overflow: hidden; }
 .promo-tile.finder { background: linear-gradient(135deg, #7C5CFA, #4C7CF0); }
 .promo-tile.swap { background: linear-gradient(135deg, #16A34A, #2FB67C); }
-.promo-tile b { font-size: 16px; line-height: 1.3; }
+.promo-tile.used { background: linear-gradient(135deg, #0F766E, #14B8A6); }
+.promo-tile.acc { background: linear-gradient(135deg, #DB2777, #F472B6); }
+.promo-tile b { font-size: 14.5px; line-height: 1.3; }
 .promo-tile small { opacity: .9; font-size: 12.5px; line-height: 1.4; }
-.promo-tile .pi { width: 38px; height: 38px; border-radius: 12px; background: rgba(255,255,255,.2); display: grid; place-items: center; margin-bottom: 6px; }
+.promo-tile .pi { width: 38px; height: 38px; border-radius: 12px; background: rgba(255,255,255,.22); color: #fff; display: grid; place-items: center; margin: 0; flex: 0 0 auto; }
 .promo-tile .pi svg { width: 22px; height: 22px; }
-@media (max-width: 420px) { .promo-tile small { display: none; } .promo-tile { min-height: 96px; } }
+@media (max-width: 420px) { .promo-tile small { display: none; } }
 /* trade-in banners */
 .ti-banner, .ti-hint { display: flex; align-items: center; gap: 10px; background: var(--green-soft); color: #15803D; border: 2px dashed #9BDDBA; border-radius: 14px; padding: 12px 14px; font-weight: 800; font-size: 14px; margin-bottom: 14px; }
 .ti-banner svg, .ti-hint svg { width: 20px; height: 20px; flex: 0 0 auto; }
@@ -648,9 +650,7 @@ table.specs tr:last-child th, table.specs tr:last-child td { border-bottom: 0; }
 
 /* ================= expert-panel redesign ================= */
 /* readable meta text, steadier cards */
-.p-card .body { padding: 12px 12px 14px; }
 .c-brand { color: var(--brand); font-size: 12px; font-weight: 800; margin-bottom: 2px; }
-.p-card .nm { font-size: 14.5px; line-height: 1.5; min-height: 2.9em; margin-bottom: 4px; }
 .c-spec { color: #6B7080; font-size: 12.5px; font-weight: 600; margin-bottom: 8px; direction: ltr; text-align: start; unicode-bidi: plaintext; }
 .c-from { color: var(--ink-2); font-weight: 600; font-size: 12px; }
 .c-old { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
@@ -682,11 +682,6 @@ table.specs tr:last-child th, table.specs tr:last-child td { border-bottom: 0; }
 .ra-row .ra-cta { width: auto; flex: 0 0 auto; padding: 11px 16px; font-size: 14px; }
 .repair-ad.compact .ra-chips { margin: 10px 0 0; }
 .ra-chips span[hidden] { display: none; }
-.promo-tile { min-height: 0; flex-direction: row; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 16px; background: #fff; color: var(--ink); box-shadow: var(--shadow); border: 1px solid var(--line); }
-.promo-tile b { font-size: 14.5px; }
-.promo-tile .pi { margin: 0; width: 38px; height: 38px; flex: 0 0 auto; }
-.promo-tile.finder .pi { background: var(--brand-soft); color: var(--brand); }
-.promo-tile.swap .pi { background: var(--green-soft); color: var(--green); }
 
 /* product page */
 .pd-gallery .main { position: relative; }
@@ -715,9 +710,10 @@ table.specs tr:last-child th, table.specs tr:last-child td { border-bottom: 0; }
 /* bottom tab bar + sticky buy bar (mobile) */
 .tabbar, .buybar { display: none; }
 @media (max-width: 899px) {
-  body { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
+  html { scroll-padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
+  body { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
   body.no-tabbar { padding-bottom: 0; }
-  body.has-buybar { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+  body.has-buybar { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
   .tabbar { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 45; background: rgba(255,255,255,.97); backdrop-filter: blur(10px);
     border-top: 1px solid var(--line); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); box-shadow: 0 -6px 20px rgba(26,29,46,.06); }
   body.no-tabbar .tabbar { display: none; }
@@ -927,9 +923,6 @@ table.specs tr:last-child th, table.specs tr:last-child td { border-bottom: 0; }
 /* used & refurbished */
 .tag.used { background: #0F766E; color: #fff; font-size: 11px; letter-spacing: .1px; white-space: nowrap; }
 .used-badge { position: absolute; top: 8px; inset-inline-start: 8px; z-index: 1; background: #0F766E; color: #fff; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; }
-.p-card .img { position: relative; }
-.promo-tile.used { background: linear-gradient(135deg, #0F766E, #14B8A6); }
-.promo-tile.acc { background: linear-gradient(135deg, #DB2777, #F472B6); }
 .used-intro { color: var(--ink-2); margin: 0 0 10px; font-size: 14px; }
 .grade-row { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 8px; scrollbar-width: none; }
 .grade-row::-webkit-scrollbar { display: none; }
@@ -1004,13 +997,6 @@ table.specs tr:last-child th, table.specs tr:last-child td { border-bottom: 0; }
 @media (max-width: 360px) { .ic-grid { grid-template-columns: 1fr 1fr; } .sg-item { grid-template-columns: 40px 1fr auto; } .sg-item img { width: 40px; height: 40px; } }
 
 /* ================= phase 3 ================= */
-/* #91 coloured promo tiles: gradient + white text for every kind */
-.promo-tile.finder, .promo-tile.swap, .promo-tile.used, .promo-tile.acc { color: #fff; border-color: transparent; }
-.promo-tile.finder { background: linear-gradient(135deg, #7C5CFA, #4C7CF0); }
-.promo-tile.swap { background: linear-gradient(135deg, #16A34A, #2FB67C); }
-.promo-tile.used { background: linear-gradient(135deg, #0F766E, #14B8A6); }
-.promo-tile.acc { background: linear-gradient(135deg, #DB2777, #F472B6); }
-.promo-tile.finder .pi, .promo-tile.swap .pi, .promo-tile.used .pi, .promo-tile.acc .pi { background: rgba(255,255,255,.22); color: #fff; }
 /* #92 the used badge lives in the start stack with the other tags */
 .tags-stack .used-badge { position: static; }
 /* #96 layers: page < sticky bars < overlay < drawers < sheets < language gate < toast */

@@ -14,3 +14,7 @@
 
 # downloadable copies of the code
 *.zip
+
+# database dumps contain password hashes and secret keys: never commit them
+/ramanphone.sql
+/database/ramanphone.sql

@@ -51,10 +51,13 @@ final class TradeIn extends Model
         Setting::set('tradein_rules', json_enc($out));
         return $out;
     }
-    public static function adminList(): array
+    public static function adminList(int $page = 1, int $limit = 50): array
     {
-        return array_map(function ($t) { $t['answers'] = obj(parse_json($t['answers'] ?: '{}', [])); return $t; },
-            self::all('SELECT t.*, o.status order_status, o.customer_name, o.phone, o.city, o.total order_total FROM tradeins t LEFT JOIN orders o ON o.id = t.order_id ORDER BY t.id DESC LIMIT 300'));
+        $total = (int)self::val('SELECT COUNT(*) FROM tradeins');
+        $offset = ($page - 1) * $limit;
+        $items = array_map(function ($t) { $t['answers'] = obj(parse_json($t['answers'] ?: '{}', [])); return $t; },
+            self::all("SELECT t.*, o.status order_status, o.customer_name, o.phone, o.city, o.total order_total FROM tradeins t LEFT JOIN orders o ON o.id = t.order_id ORDER BY t.id DESC LIMIT $limit OFFSET $offset"));
+        return \App\Core\Paginator::result($items, $total, $page, $limit);
     }
     /**
      * An accepted trade-in becomes a hidden draft "used phone" product (brand/model/storage, grade and box from the answers,

@@ -199,4 +199,6 @@ return [
     'err.too_many_addresses' => 'You reached the maximum number of addresses',
     'err.image_too_big' => 'The image is too large (max 6000 px)',
     'err.imei_in_use' => 'This IMEI is already on another order',
+    'sms.repair_reply' => 'New technician reply on repair {code}. Open My Repairs to view it.',
+    'sms.repair_extra' => 'Repair {code} needs your approval for an extra cost ({price} IQD). Open your account to reply.',
 ];

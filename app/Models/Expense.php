@@ -39,7 +39,7 @@ final class Expense extends Model
         $c = self::ints(self::one("SELECT COALESCE(SUM(CASE WHEN oi.cost IS NOT NULL THEN oi.cost * oi.qty END), 0) cogs, COALESCE(SUM(CASE WHEN oi.cost IS NULL THEN 1 END), 0) missing
             FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE o.status = 'delivered' AND o.delivered_at >= ? AND o.delivered_at < ?", $range), ['cogs', 'missing']);
         $ex = (int)self::val('SELECT COALESCE(SUM(amount), 0) FROM expenses WHERE date BETWEEN ? AND ?', [$from, $to]);
-        $rp = self::ints(self::one("SELECT COUNT(*) n, COALESCE(SUM(COALESCE(final_price, quoted_price + approved_extra)), 0) revenue, COALESCE(SUM(parts_cost), 0) parts FROM repairs WHERE status = 'delivered' AND updated_at >= ? AND updated_at < ?", $range), ['revenue', 'parts']);
+        $rp = self::ints(self::one("SELECT COUNT(*) n, COALESCE(SUM(COALESCE(final_price, quoted_price + approved_extra)), 0) revenue, COALESCE(SUM(parts_cost), 0) parts FROM repairs WHERE status = 'delivered' AND delivered_at >= ? AND delivered_at < ?", $range), ['revenue', 'parts']);
         $byCat = array_map(fn($r) => ['category' => $r['category'], 'amount' => (int)$r['amount']], self::all('SELECT category, SUM(amount) amount FROM expenses WHERE date BETWEEN ? AND ? GROUP BY category ORDER BY 2 DESC', [$from, $to]));
         $sales = (int)$o['sales']; $cogs = (int)$c['cogs']; $wallet = (int)$o['wallet'];
         return ['month' => $label, 'from' => $from, 'to' => $to, 'orders' => (int)$o['orders'], 'sales' => $sales, 'bundle_discount' => (int)$o['bundle'], 'delivery' => (int)$o['delivery'], 'wallet' => $wallet,

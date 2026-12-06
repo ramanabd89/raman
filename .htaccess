@@ -10,27 +10,34 @@ DirectoryIndex index.php
   # Private code and data are never served
   RewriteRule (^|/)(app|lang|database|storage|tests)(/|$) - [F,L]
   RewriteRule (^|/)(config\.php|config\.sample\.php|\.user\.ini|README\.md)$ - [F,L]
+  RewriteRule \.(zip|sql|log|bak|sh)$ - [F,L]
   RewriteRule (^|/)\.(?!well-known) - [F,L]
 
-  # Real files (css, js, images, uploads, install.php) are served directly; everything else → index.php
+  # Real files (css, js, images, uploads) are served directly; everything else → index.php
   RewriteCond %{REQUEST_FILENAME} -f
   RewriteRule ^ - [L]
   RewriteRule ^ index.php [L,QSA]
 </IfModule>
 
-AddType application/manifest+json .webmanifest
-AddType image/webp .webp
-AddType image/svg+xml .svg
+<IfModule mod_mime.c>
+  AddType application/manifest+json .webmanifest
+  AddType image/webp .webp
+  AddType image/svg+xml .svg
+</IfModule>
 
 # ---------- compression (HTML, CSS, JS, JSON, SVG, XML) ----------
 <IfModule mod_deflate.c>
-  AddOutputFilterByType DEFLATE text/html text/css text/plain text/xml application/javascript text/javascript application/json application/manifest+json image/svg+xml application/xml application/rss+xml
+  <IfModule mod_filter.c>
+    AddOutputFilterByType DEFLATE text/html text/css text/plain text/xml application/javascript text/javascript application/json application/manifest+json image/svg+xml application/xml application/rss+xml
+  </IfModule>
   <IfModule mod_setenvif.c>
     BrowserMatch \bMSIE\s[1-6] no-gzip
   </IfModule>
 </IfModule>
 <IfModule mod_brotli.c>
-  AddOutputFilterByType BROTLI_COMPRESS text/html text/css text/plain text/xml application/javascript text/javascript application/json image/svg+xml application/xml
+  <IfModule mod_filter.c>
+    AddOutputFilterByType BROTLI_COMPRESS text/html text/css text/plain text/xml application/javascript text/javascript application/json image/svg+xml application/xml
+  </IfModule>
 </IfModule>
 
 # ---------- browser caching ----------

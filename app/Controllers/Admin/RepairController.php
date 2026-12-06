@@ -6,6 +6,7 @@ use App\Core\HttpException;
 use App\Core\Model;
 use App\Models\AuditLog;
 use App\Models\Repair;
+use App\Services\OtpiqService;
 
 final class RepairController extends Controller
 {
@@ -16,6 +17,7 @@ final class RepairController extends Controller
     {
         $r = $this->ticket();
         Repair::comment($r, 'staff', $this->user()['name'], $this->in('body'));
+        OtpiqService::notifyRepair($r, 'reply');
         return Repair::out(Repair::find((int)$r['id']), false);
     }
     public function update(): array
@@ -30,6 +32,7 @@ final class RepairController extends Controller
         $r = $this->ticket();
         $price = Repair::askExtra($r, $this->in('price'), $this->in('note'), $this->user()['name']);
         AuditLog::add($this->req, 'repair_extra', ['code' => $r['code'], 'price' => $price]);
+        OtpiqService::notifyRepair($r, 'extra', $price);
         return Repair::out(Repair::find((int)$r['id']), false);
     }
     public function prices(): array { return ['services' => Model::all('SELECT * FROM repair_services ORDER BY sort, id'), 'prices' => Model::all('SELECT * FROM repair_prices ORDER BY brand, model, service_id')]; }

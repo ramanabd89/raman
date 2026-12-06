@@ -21,6 +21,13 @@ $al = in_array($_COOKIE['rp_adm_lang'] ?? '', ['ar', 'ku', 'en'], true) ? $_COOK
   <div class="toast" id="toast"></div>
   <script src="<?= e(asset('vendor/qrcode/qrcode.js')) ?>" defer></script>
   <script src="<?= e(asset('admin/i18n.js')) ?>"></script>
-  <script src="<?= e(asset('admin/admin.js')) ?>"></script>
+  <script src="<?= e(asset('admin/js/core.js')) ?>"></script>
+  <script src="<?= e(asset('admin/js/dashboard.js')) ?>"></script>
+  <script src="<?= e(asset('admin/js/orders.js')) ?>"></script>
+  <script src="<?= e(asset('admin/js/products.js')) ?>"></script>
+  <script src="<?= e(asset('admin/js/catalog.js')) ?>"></script>
+  <script src="<?= e(asset('admin/js/repairs.js')) ?>"></script>
+  <script src="<?= e(asset('admin/js/settings.js')) ?>"></script>
+  <script src="<?= e(asset('admin/js/main.js')) ?>"></script>
 </body>
 </html>
