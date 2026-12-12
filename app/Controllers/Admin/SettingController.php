@@ -85,4 +85,13 @@ final class SettingController extends Controller
         if (str_starts_with($token, Setting::MASK)) $token = '';
         return TelegramService::test($token, tostr($this->in('telegram_chat_id', ''), 60));
     }
+
+    /** "Find chat id" — lists the chats that recently wrote to the bot (token typed in the form, or the saved one). */
+    public function findTelegramChat(): array
+    {
+        RateLimiter::throttle(["tg_find:{$this->uid()}"]);
+        $token = tostr($this->in('telegram_bot_token', ''), 200);
+        if ($token === '' || str_starts_with($token, Setting::MASK)) $token = Setting::get('telegram_bot_token');
+        return TelegramService::findChats($token);
+    }
 }

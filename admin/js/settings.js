@@ -52,11 +52,11 @@
       ${F('otp_allowed_prefixes', 'بدايات الأرقام المسموحة (مثل 96475,96477,96478,96479)')}
       <div class="field full"><div class="toolbar"><input class="input num" id="otpTestPhone" dir="ltr" placeholder="07XXXXXXXXX" style="max-width:220px"><button type="button" class="sm-btn primary" id="otpTest">📨 إرسال رسالة تجربة</button><span class="muted" id="otpTestRes"></span></div></div>
 
-      <div class="field full set-sec"><h3>✈️ إشعارات تيليجرام</h3><p class="muted">أنشئ بوت من BotFather، أرسل له رسالة، وحط رقم المحادثة (chat id) هنا.</p></div>
+      <div class="field full set-sec"><h3>✈️ إشعارات تيليجرام</h3><p class="muted">1) افتح BotFather بتيليجرام، اكتب /mybots، اختار البوت، ودوس API Token، وانسخ التوكن (أرقام ثم : ثم حروف) وحطه بخانة التوكن. 2) افتح البوت مالك بتيليجرام ودوس Start (أو ضيفه للگروب واكتب أي رسالة). 3) دوس «جلب رقم المحادثة» وبعدين احفظ.</p></div>
       <div class="field"><label>الإشعارات</label><select class="input" name="telegram_enabled"><option value="0" ${s.telegram_enabled !== '1' ? 'selected' : ''}>مطفأة</option><option value="1" ${s.telegram_enabled === '1' ? 'selected' : ''}>شغّالة</option></select></div>
       <div class="field"><label>لغة الرسائل</label><select class="input" name="telegram_lang">${[['ar', 'العربية'], ['ku', 'کوردی'], ['en', 'English']].map(([k, l]) => `<option value="${k}" ${(s.telegram_lang || 'ar') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       <div class="field"><label>توكن البوت</label><input class="input" dir="ltr" autocomplete="off" name="telegram_bot_token" value="${esc(s.telegram_bot_token || '')}" placeholder="123456:ABC..."></div>
-      <div class="field"><label>رقم المحادثة</label><input class="input num" dir="ltr" name="telegram_chat_id" value="${esc(s.telegram_chat_id || '')}" placeholder="-100..."></div>
+      <div class="field"><label>رقم المحادثة</label><input class="input num" dir="ltr" name="telegram_chat_id" value="${esc(s.telegram_chat_id || '')}" placeholder="-100..."><div class="toolbar" style="margin-top:6px"><button type="button" class="sm-btn" id="tgFind">🔍 جلب رقم المحادثة</button></div><div id="tgChats"></div></div>
       <div class="field full"><label>أرسل إشعار عند</label><div class="f-chips">${[['tg_new_order', 'طلب جديد'], ['tg_high_value', 'طلب بقيمة عالية'], ['tg_order_cancelled', 'إلغاء طلب'], ['tg_new_repair', 'حجز تصليح'], ['tg_repair_decision', 'رد الزبون على كلفة إضافية'], ['tg_repair_comment', 'تعليق على تصليح'], ['tg_low_stock', 'مخزون قليل']].map(([k, l]) => `<label class="check-inline"><input type="checkbox" name="${k}" value="1" ${s[k] !== '0' ? 'checked' : ''}> ${l}</label>`).join('')}</div></div>
       <div class="field full"><div class="toolbar"><button type="button" class="sm-btn primary" id="tgTest">✈️ إرسال رسالة تجربة</button><span class="muted" id="tgTestRes"></span></div></div>
 
@@ -119,11 +119,36 @@
       try { const r = await api('/admin/settings/test-otp', { method: 'POST', body: { phone: $('#otpTestPhone').value } }); out.textContent = r.test_mode ? `وضع التجربة — الرمز ${r.dev_code}` : `تم الإرسال إلى ${r.phone}`; }
       catch (err) { out.textContent = err.message; }
     };
+    const TG_ERR = {
+      no_token: 'اكتب توكن البوت أولاً',
+      token_is_username: 'هذا اسم البوت مو التوكن. التوكن تاخذه من BotFather وشكله مثل \u2066123456789:AAH…\u2069',
+      bad_token: 'التوكن غلط. انسخه من جديد من BotFather (أرقام ثم : ثم حروف)',
+      no_chat: 'رقم المحادثة فارغ. دوس «جلب رقم المحادثة»',
+      chat_not_found: 'رقم المحادثة غلط، أو بعدك ما دايس Start بالبوت',
+      bot_blocked: 'إنت حاظر البوت. افتحه بتيليجرام وفك الحظر ودوس Start',
+      not_member: 'البوت مو عضو بالگروب أو ما عنده صلاحية يكتب',
+      no_messages: 'البوت ما وصلته أي رسالة. افتح البوت بتيليجرام ودوس Start وارجع دوس الزر',
+      webhook_set: 'البوت مربوط بخدمة ثانية (webhook)، فما أگدر أجيب الرقم تلقائياً',
+      network_error: 'ما گدرت أوصل لتيليجرام، جرّب بعد شوية',
+    };
+    const tgErr = (e) => TG_ERR[e] || e || '';
     $('#tgTest').onclick = async () => {
       const out = $('#tgTestRes'); out.textContent = '…';
       const f = $('#sf');
-      try { const r = await api('/admin/settings/test-telegram', { method: 'POST', body: { telegram_bot_token: f.telegram_bot_token.value, telegram_chat_id: f.telegram_chat_id.value } }); out.textContent = r.ok ? 'وصلت الرسالة ✅' : `فشل: ${r.error || ''}`; }
+      try { const r = await api('/admin/settings/test-telegram', { method: 'POST', body: { telegram_bot_token: f.telegram_bot_token.value, telegram_chat_id: f.telegram_chat_id.value } }); out.textContent = r.ok ? 'وصلت الرسالة ✅ لا تنسى تحفظ الإعدادات' : `فشل: ${tgErr(r.error)}`; }
       catch (err) { out.textContent = err.message; }
+    };
+    $('#tgFind').onclick = async () => {
+      const f = $('#sf'); const box = $('#tgChats'); const out = $('#tgTestRes');
+      box.innerHTML = '<p class="muted">…</p>';
+      const pick = (id) => { f.telegram_chat_id.value = id; box.innerHTML = ''; out.textContent = 'تم وضع رقم المحادثة ✅ دوس «إرسال رسالة تجربة» وبعدين احفظ'; };
+      try {
+        const r = await api('/admin/settings/telegram-chat', { method: 'POST', body: { telegram_bot_token: f.telegram_bot_token.value } });
+        if (!r.ok) { box.innerHTML = `<p class="muted">⚠️ ${esc(tgErr(r.error))}</p>`; return; }
+        if (r.chats.length === 1) { pick(r.chats[0].id); return; }
+        box.innerHTML = `<p class="muted">اختار المحادثة:</p><div class="f-chips">${r.chats.map((c) => `<button type="button" class="sm-btn" data-tgchat="${esc(c.id)}">${c.type === 'private' ? '👤' : '👥'} <span data-raw>${esc(c.title)}</span></button>`).join('')}</div>`;
+        box.querySelectorAll('[data-tgchat]').forEach((b) => { b.onclick = () => pick(b.dataset.tgchat); });
+      } catch (err) { box.innerHTML = `<p class="muted">${esc(err.message)}</p>`; }
     };
     let zones = [];
     try { zones = JSON.parse(s.delivery_zones || '[]'); } catch { zones = []; }

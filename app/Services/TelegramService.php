@@ -28,15 +28,63 @@ final class TelegramService
     /** @return array{0:bool,1:string} [ok, error description] */
     public static function send(string $html, ?string $token = null, ?string $chat = null): array
     {
-        $token = $token ?? Setting::get('telegram_bot_token');
-        $chat = $chat ?? Setting::get('telegram_chat_id');
-        if ($token === '' || $chat === '' || !preg_match('/^\d+:[\w-]+$/', $token)) return [false, 'not_configured'];
+        $token = trim($token ?? Setting::get('telegram_bot_token'));
+        $chat = trim($chat ?? Setting::get('telegram_chat_id'));
+        if ($bad = self::tokenProblem($token)) return [false, $bad];
+        if ($chat === '') return [false, 'no_chat'];
         [$st, $body] = HttpClient::post('https://api.telegram.org/bot' . $token . '/sendMessage', ['Content-Type: application/json'],
             json_encode(['chat_id' => $chat, 'text' => $html, 'parse_mode' => 'HTML', 'disable_web_page_preview' => true]), 6);
         if ($st >= 200 && $st < 300) return [true, ''];
         $desc = json_decode($body, true)['description'] ?? ($st === 0 ? 'network_error' : "HTTP $st");
         error_log("Telegram notify failed: $desc");
-        return [false, (string)$desc];
+        return [false, self::errorCode($st, (string)$desc)];
+    }
+
+    /** Why a token can't be used, or null. The bot's @username is a common mix-up with its token. */
+    private static function tokenProblem(string $token): ?string
+    {
+        if ($token === '') return 'no_token';
+        if ($token[0] === '@' || !str_contains($token, ':') && preg_match('/bot$/i', $token)) return 'token_is_username';
+        return preg_match('/^\d+:[\w-]+$/', $token) ? null : 'bad_token';
+    }
+
+    /** Telegram's English error text → a short code the admin panel explains (unknown text is passed on). */
+    private static function errorCode(int $status, string $desc): string
+    {
+        if ($status === 401 || stripos($desc, 'Unauthorized') !== false) return 'bad_token';
+        if (stripos($desc, 'chat not found') !== false) return 'chat_not_found';
+        if (stripos($desc, 'bot was blocked') !== false) return 'bot_blocked';
+        if (stripos($desc, 'not enough rights') !== false || stripos($desc, 'bot is not a member') !== false) return 'not_member';
+        return $desc;
+    }
+
+    /**
+     * "Find chat id": reads the bot's recent updates and lists the chats that wrote to it (newest first),
+     * so the owner only has to press Start in Telegram instead of hunting for the number.
+     * @return array{ok:bool,error?:string,chats?:list<array{id:string,title:string,type:string}>}
+     */
+    public static function findChats(string $token): array
+    {
+        $token = trim($token);
+        if ($bad = self::tokenProblem($token)) return ['ok' => false, 'error' => $bad];
+        [$st, $body] = HttpClient::post('https://api.telegram.org/bot' . $token . '/getUpdates', ['Content-Type: application/json'],
+            json_encode(['limit' => 100, 'allowed_updates' => ['message', 'channel_post', 'my_chat_member']]), 8);
+        $j = json_decode($body, true);
+        if ($st < 200 || $st >= 300 || empty($j['ok'])) {
+            $desc = (string)($j['description'] ?? ($st === 0 ? 'network_error' : "HTTP $st"));
+            if (stripos($desc, 'webhook') !== false) return ['ok' => false, 'error' => 'webhook_set'];
+            return ['ok' => false, 'error' => self::errorCode($st, $desc)];
+        }
+        $chats = [];
+        foreach (array_reverse($j['result'] ?? []) as $u) {
+            $c = ($u['message'] ?? $u['channel_post'] ?? $u['my_chat_member'] ?? [])['chat'] ?? null;
+            if (!$c || !isset($c['id'])) continue;
+            $id = (string)$c['id'];
+            if (isset($chats[$id])) continue;
+            $title = $c['title'] ?? trim(($c['first_name'] ?? '') . ' ' . ($c['last_name'] ?? '')) ?: ($c['username'] ?? $id);
+            $chats[$id] = ['id' => $id, 'title' => mb_substr((string)$title, 0, 60), 'type' => (string)($c['type'] ?? '')];
+        }
+        return $chats ? ['ok' => true, 'chats' => array_values($chats)] : ['ok' => false, 'error' => 'no_messages'];
     }
 
     /** Sends one event message if Telegram and that event are switched on. */

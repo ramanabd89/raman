@@ -158,6 +158,7 @@ $r->get('/api/admin/settings', [Admin\SettingController::class, 'show'], $A);
 $r->put('/api/admin/settings', [Admin\SettingController::class, 'update'], $AW);
 $r->post('/api/admin/settings/test-otp', [Admin\SettingController::class, 'testOtp'], $AW);
 $r->post('/api/admin/settings/test-telegram', [Admin\SettingController::class, 'testTelegram'], $AW);
+$r->post('/api/admin/settings/telegram-chat', [Admin\SettingController::class, 'findTelegramChat'], $AW);
 $r->get('/api/admin/cache', [Admin\SettingController::class, 'cache'], $A);
 $r->post('/api/admin/cache/clear', [Admin\SettingController::class, 'clearCache'], $AW);
 
