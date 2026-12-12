@@ -147,3 +147,21 @@ html[dir="ltr"] .adm-side { border-left: 0; }
 .pos-total .big { font-size: 20px; }
 .pos-filter { align-items: end; }
 @media (min-width: 1000px) { .two.pos { grid-template-columns: 1fr 1fr; } }
+/* shop sales: quick item · top-up card · SIM card, and the SIM register */
+.pos-quick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+.pos-qbtn { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 6px; border-radius: 14px; border: 2px solid var(--line); background: #fff; font-weight: 800; font-size: 13px; cursor: pointer; }
+.pos-qbtn span { font-size: 22px; line-height: 1; }
+.pos-qbtn:hover, .pos-qbtn:active { border-color: var(--ink); }
+.pos-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pos-chips button { padding: 8px 12px; border-radius: 999px; border: 2px solid var(--line); background: #fff; font-weight: 700; font-size: 13px; cursor: pointer; }
+.pos-chips button.active { background: var(--ink); border-color: var(--ink); color: #fff; }
+.pos-mode { margin-bottom: 0; flex-wrap: wrap; }
+.pos-calc { padding: 10px 12px; border-radius: 12px; background: #F4F5F8; min-height: 20px; }
+.pos-calc:empty { display: none; }
+.pos-check { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.pos-check input { width: 18px; height: 18px; accent-color: var(--brand); }
+.pos-kind { font-size: 15px; }
+.pos-simsearch { display: flex; gap: 8px; }
+.pos-simsearch .input { flex: 1; min-width: 0; }
+.pos-badge { display: inline-block; padding: 4px 8px; border-radius: 999px; background: #E7F7EE; color: #1E8E4F; font-weight: 700; font-size: 12px; white-space: nowrap; }
+.field[hidden] { display: none; }

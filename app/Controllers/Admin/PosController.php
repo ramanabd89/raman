@@ -7,11 +7,14 @@ use App\Core\Paginator;
 use App\Models\AuditLog;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\Setting;
+use App\Models\SimSale;
 use App\Services\ImageUploadService;
 
 /**
- * Selling in the shop (POS): find products, ring up a sale, list sales.
- * Sellers see only their own sales; the owner and managers see everyone's and can filter by seller.
+ * Selling in the shop (POS): find products, ring up a sale (catalog products, quick items, top-up cards, SIM cards),
+ * list sales and the SIM card register. Sellers see only their own sales; the owner and managers see everyone's,
+ * can filter by seller and see the profit.
  */
 final class PosController extends Controller
 {
@@ -47,9 +50,62 @@ final class PosController extends Controller
         if ($seller > 0) { $w .= ' AND sold_by = ?'; $p[] = $seller; }
         [$page, $limit, $offset] = Paginator::from($this->req->query, 50, 200);
         $sum = Model::ints(Model::one("SELECT COUNT(*) n, COALESCE(SUM(CASE WHEN status != 'cancelled' THEN total END), 0) total, COALESCE(SUM(CASE WHEN status != 'cancelled' THEN discount END), 0) discount FROM orders WHERE $w", $p), ['n', 'total', 'discount']);
+        if ($this->canSeeAll()) {
+            $c = Model::ints(Model::one("SELECT COALESCE(SUM(oi.cost * oi.qty), 0) cost, COALESCE(SUM(CASE WHEN oi.cost IS NULL THEN 1 END), 0) missing FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE o.status != 'cancelled' AND "
+                . str_replace(['channel', 'created_at', 'sold_by'], ['o.channel', 'o.created_at', 'o.sold_by'], $w), $p), ['cost', 'missing']);
+            $sum['profit'] = $sum['total'] - $c['cost']; $sum['missing_cost'] = $c['missing'];
+        }
         $rows = Model::all("SELECT o.*, u.name seller_name FROM orders o LEFT JOIN users u ON u.id = o.sold_by WHERE " . str_replace(['channel', 'created_at', 'sold_by'], ['o.channel', 'o.created_at', 'o.sold_by'], $w) . " ORDER BY o.id DESC LIMIT $limit OFFSET $offset", $p);
-        $items = array_map(function ($o) { $o = Order::withItems($o); foreach ($o['items'] as &$it) unset($it['cost']); return $o; }, $rows);
+        $all = $this->canSeeAll();
+        $items = array_map(function ($o) use ($all) { $o = Order::withItems($o, true); foreach ($o['items'] as &$it) if (!$all && $it['kind'] === 'product') unset($it['cost']); return $o; }, $rows);
         $sellers = $this->canSeeAll() ? Model::all("SELECT id, name FROM users WHERE role IN ('admin','manager','orders','seller') ORDER BY name") : [];
         return Paginator::result($items, (int)$sum['n'], $page, $limit) + ['from' => $from, 'to' => $to, 'sum' => $sum, 'sellers' => $sellers, 'all' => $this->canSeeAll()];
+    }
+
+    /** What the till offers besides the catalog: carriers, card values, and quick items sold before (one tap to sell again). */
+    public function config(): array
+    {
+        $recent = [];
+        foreach (Model::all("SELECT oi.name, oi.price, oi.cost FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE o.channel = 'pos' AND oi.kind = 'custom' AND o.status != 'cancelled' ORDER BY oi.id DESC LIMIT 300") as $r) {
+            if (count($recent) >= 40 || isset($recent[$r['name']])) continue;
+            $recent[$r['name']] = ['name' => $r['name'], 'price' => (int)$r['price'], 'cost' => $r['cost'] === null ? null : (int)$r['cost']];
+        }
+        return ['carriers' => SimSale::carriers(), 'card_values' => SimSale::cardValues(), 'recent' => array_values($recent), 'can_edit' => $this->canSeeAll()];
+    }
+
+    /** The owner or a manager edits the carrier list and the card values. */
+    public function saveConfig(): array
+    {
+        if (!$this->canSeeAll()) $this->fail(403, 'forbidden');
+        $carriers = array_values(array_unique(array_filter(array_map(fn($x) => tostr(str_replace([',', "\n", "\r"], ' ', (string)(is_scalar($x) ? $x : '')), 40), (array)$this->in('carriers', [])), fn($x) => $x !== '')));
+        $values = array_values(array_unique(array_filter(array_map(fn($x) => toint(preg_replace('/\D/', '', strtr(is_scalar($x) ? (string)$x : '', ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']))), (array)$this->in('card_values', [])), fn($x) => $x > 0 && $x <= 1000000000)));
+        if (!$carriers) $this->fail(422, 'invalid_input', ['fields' => ['carriers']]);
+        Setting::set('sim_carriers', implode("\n", array_slice($carriers, 0, 30)));
+        Setting::set('card_values', implode(',', array_slice($values, 0, 20)));
+        AuditLog::add($this->req, 'pos_config', ['carriers' => count($carriers), 'card_values' => $values]);
+        return $this->config();
+    }
+
+    /** The SIM card register (search by number, serial, buyer phone/name or ID number across all dates). */
+    public function sims(): array
+    {
+        $from = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$this->qs('from', '')) ? (string)$this->qs('from') : baghdad_today();
+        $to = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$this->qs('to', '')) ? (string)$this->qs('to') : $from;
+        if ($from > $to) [$from, $to] = [$to, $from];
+        $seller = $this->canSeeAll() ? toint($this->qs('seller', 0)) : $this->uid();
+        [$page, $limit, $offset] = Paginator::from($this->req->query, 50, 500);
+        [$rows, $sum, $byCarrier] = SimSale::search(['q' => $this->qs('q', ''), 'from' => $from, 'to' => $to, 'carrier' => tostr($this->qs('carrier', ''), 40),
+            'seller' => $seller, 'registered' => (string)$this->qs('registered', '')], $limit, $offset);
+        $sellers = $this->canSeeAll() ? Model::all("SELECT id, name FROM users WHERE role IN ('admin','manager','orders','seller') ORDER BY name") : [];
+        return Paginator::result($rows, (int)$sum['n'], $page, $limit) + ['from' => $from, 'to' => $to, 'sum' => $sum, 'by_carrier' => $byCarrier,
+            'carriers' => SimSale::carriers(), 'sellers' => $sellers, 'all' => $this->canSeeAll()];
+    }
+
+    /** Complete a SIM's details after the sale (ID registration done, buyer's name or ID, a note). */
+    public function simUpdate(): array
+    {
+        $row = SimSale::update($this->id(), $this->req->body, $this->canSeeAll() ? null : $this->uid());
+        AuditLog::add($this->req, 'sim_update', ['sim' => $row['id'], 'fields' => array_keys($this->req->body)]);
+        return $row;
     }
 }

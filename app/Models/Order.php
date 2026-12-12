@@ -110,20 +110,43 @@ final class Order extends Model
     }
 
     /**
+     * A till line that is not in the catalog. The seller gives the selling price and either the cost or the profit
+     * (cost = price − profit); top-up cards and SIM cards are usually entered by their profit alone.
+     */
+    private static function tillLine(array $it, int $maxQty): array
+    {
+        $kind = in_array($it['kind'] ?? '', ['custom', 'card', 'sim'], true) ? $it['kind'] : throw new HttpException(422, 'invalid_input', ['fields' => ['kind']]);
+        $price = SimSale::money($it['price'] ?? null);
+        $cost = array_key_exists('cost', $it) && $it['cost'] !== '' && $it['cost'] !== null ? SimSale::money($it['cost'])
+            : $price - SimSale::money($it['profit'] ?? null);
+        if ($cost < 0) throw new HttpException(422, 'profit_over_price');
+        $sim = $kind === 'sim' ? SimSale::clean(is_array($it['sim'] ?? null) ? $it['sim'] : []) : null;
+        $name = tostr($it['name'] ?? '', 120);
+        if ($name === '' && $sim) $name = "SIM {$sim['carrier']} {$sim['sim_number']}";
+        if ($name === '') throw new HttpException(422, 'invalid_input', ['fields' => ['name']]);
+        return ['kind' => $kind, 'name' => $name, 'price' => $price, 'cost' => $cost, 'qty' => $sim ? 1 : max(1, min(toint($it['qty'] ?? 1, 1), $maxQty)), 'sim' => $sim];
+    }
+
+    /**
      * A sale rung up in the shop by a staff member (POS): paid in cash on the spot, so it is delivered at once.
-     * Prices and stock come from the database; a discount over pos_max_discount_pct needs the owner or a manager.
+     * Catalog prices and stock come from the database; a discount over pos_max_discount_pct needs the owner or a manager.
+     * Lines that are not in the catalog (a quick item, a top-up card, a SIM card) carry the seller's own price and cost.
      */
     public static function placeInStore(array $staff, array $in): array
     {
-        $items = array_slice(is_array($in['items'] ?? null) ? $in['items'] : [], 0, max(1, Setting::int('max_cart_items', 50)));
+        $items = array_slice(array_values(array_filter(is_array($in['items'] ?? null) ? $in['items'] : [], 'is_array')), 0, max(1, Setting::int('max_cart_items', 50)));
         if (!$items) throw new HttpException(422, 'cart_empty');
         $maxQty = max(1, Setting::int('max_item_qty', 99));
+        $catalog = array_values(array_filter($items, fn($it) => ($it['kind'] ?? 'product') === 'product'));
+        $extra = array_map(fn($it) => self::tillLine($it, $maxQty), array_values(array_filter($items, fn($it) => ($it['kind'] ?? 'product') !== 'product')));
         $name = tostr($in['customer_name'] ?? '', 80) ?: __('pos.walk_in');
         $phone = ($in['phone'] ?? '') !== '' ? norm_phone($in['phone']) : '';
         if ($phone !== '' && !is_valid_phone($phone)) throw new HttpException(422, 'invalid_input', ['fields' => ['phone']]);
         $discount = max(0, toint($in['discount'] ?? 0));
-        $order = self::tx(function () use ($staff, $in, $items, $maxQty, $name, $phone, $discount) {
-            [$subtotal, $lines] = self::takeStock($items, $maxQty);
+        $order = self::tx(function () use ($staff, $in, $catalog, $extra, $maxQty, $name, $phone, $discount) {
+            [$subtotal, $lines] = $catalog ? self::takeStock($catalog, $maxQty) : [0, []];
+            foreach ($extra as $x) $subtotal += $x['price'] * $x['qty'];
+            SimSale::assertFree(array_values(array_filter(array_column($extra, 'sim'))));
             $capPct = in_array($staff['role'], ['admin', 'manager'], true) ? 100 : max(0, min(100, Setting::int('pos_max_discount_pct', 10)));
             if ($discount > (int)floor($subtotal * $capPct / 100)) throw new HttpException(422, 'pos_discount_too_high', ['max' => (int)floor($subtotal * $capPct / 100)]);
             $total = $subtotal - $discount;
@@ -137,6 +160,10 @@ final class Order extends Model
                 self::run('INSERT INTO order_items(order_id, product_id, variant_id, variant_label, name, image, price, qty, cost, imei) VALUES(?,?,?,?,?,?,?,?,?,?)',
                     [$oid, $l['p']['id'], $l['variant']['id'] ?? null, $l['variant']['label'] ?? null, $l['p']['name_ku'], $l['p']['image'], $l['price'], $l['qty'], $cost, $l['p']['imei'] ?? null]);
                 StockMovement::record((int)$l['p']['id'], $l['variant']['id'] ?? null, -$l['qty'], 'pos', "#$oid", $staff['name']);
+            }
+            foreach ($extra as $x) {
+                self::run('INSERT INTO order_items(order_id, product_id, name, price, qty, cost, kind) VALUES(?,NULL,?,?,?,?,?)', [$oid, $x['name'], $x['price'], $x['qty'], $x['cost'], $x['kind']]);
+                if ($x['sim']) SimSale::add($oid, self::lastId(), $x['sim'], $x['price'], $x['cost'], (int)$staff['id']);
             }
             return self::find($oid);
         });
@@ -222,6 +249,7 @@ final class Order extends Model
         Referral::onCancelled($o);
         if ($o['coupon_code']) self::run('UPDATE coupons SET uses = GREATEST(uses - 1, 0) WHERE code = ?', [$o['coupon_code']]);
         if ($o['tradein_id']) self::run("UPDATE tradeins SET status = 'cancelled', updated_at = UTC_TIMESTAMP() WHERE id = ?", [$o['tradein_id']]);
+        if (($o['channel'] ?? '') === 'pos') self::run("UPDATE sim_sales SET status = 'cancelled' WHERE order_id = ?", [$o['id']]); // the SIM can be sold again
     }
 
     public static function cancelByCustomer(array $o, array $user): array

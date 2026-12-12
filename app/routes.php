@@ -141,6 +141,10 @@ $r->put('/api/admin/users/:id', [Admin\CustomerController::class, 'update'], $AW
 $r->get('/api/admin/pos/products', [Admin\PosController::class, 'products'], $A);
 $r->post('/api/admin/pos/sale', [Admin\PosController::class, 'sale'], $AW);
 $r->get('/api/admin/pos/sales', [Admin\PosController::class, 'sales'], $A);
+$r->get('/api/admin/pos/config', [Admin\PosController::class, 'config'], $A);
+$r->post('/api/admin/pos/config', [Admin\PosController::class, 'saveConfig'], $AW);
+$r->get('/api/admin/pos/sims', [Admin\PosController::class, 'sims'], $A);
+$r->post('/api/admin/pos/sims/:id', [Admin\PosController::class, 'simUpdate'], $AW);
 $r->get('/api/admin/staff', [Admin\CustomerController::class, 'staff'], $A);
 $r->post('/api/admin/staff', [Admin\CustomerController::class, 'addStaff'], $AW);
 $r->put('/api/admin/staff/:id', [Admin\CustomerController::class, 'updateStaff'], $AW);
