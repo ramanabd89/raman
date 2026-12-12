@@ -5,11 +5,17 @@ namespace App\Core;
  * Sign-in sessions stored in the `sessions` table.
  * Browsers get an HttpOnly, SameSite=Lax cookie (rp_sid) — scripts can't read it. API clients (a future mobile app)
  * may send Authorization: Bearer <token> instead; they ask for the token with the header X-Client: api.
- * Customers stay signed in 30 days, staff 7 days.
+ * Customers stay signed in until they sign out (a session unused for a whole year is dropped); the cookie is renewed
+ * as they use the site. Staff: 7 days without use, and at most 30 days from sign-in.
  */
 final class Auth
 {
     public const COOKIE = 'rp_sid';
+    private const CUSTOMER_IDLE_DAYS = 365;
+    private const STAFF_IDLE_DAYS = 7;
+    private const STAFF_MAX_DAYS = 30;
+    private const COOKIE_DAYS = 400; // the longest lifetime browsers keep
+
     public const STAFF_ROLES = ['admin', 'manager', 'orders', 'technician', 'products', 'seller'];
 
     public static function isStaff($role): bool { return in_array($role, self::STAFF_ROLES, true); }
@@ -24,14 +30,21 @@ final class Auth
         $row = Model::one('SELECT u.*, TIMESTAMPDIFF(SECOND, s.created_at, UTC_TIMESTAMP()) AS session_age_s,
             COALESCE(TIMESTAMPDIFF(SECOND, s.last_seen_at, UTC_TIMESTAMP()), 999999) AS seen_ago_s FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?', [$token]);
         if (!$row) { if ($viaCookie) self::clearCookie(); return; }
-        $days = $row['role'] === 'customer' ? 30 : 7;
+        $customer = $row['role'] === 'customer';
+        $seen = (int)$row['seen_ago_s'] === 999999 ? (int)$row['session_age_s'] : (int)$row['seen_ago_s'];
+        $expired = $customer ? $seen > self::CUSTOMER_IDLE_DAYS * 86400
+            : ($seen > self::STAFF_IDLE_DAYS * 86400 || (int)$row['session_age_s'] > self::STAFF_MAX_DAYS * 86400);
         // blocked accounts lose every session at once; expired sessions are removed
-        if ((int)$row['blocked'] || (int)$row['session_age_s'] > $days * 86400) {
+        if ((int)$row['blocked'] || $expired) {
             Model::run((int)$row['blocked'] ? 'DELETE FROM sessions WHERE user_id = ?' : 'DELETE FROM sessions WHERE token = ?', [(int)$row['blocked'] ? $row['id'] : $token]);
             if ($viaCookie) self::clearCookie();
             return;
         }
-        if ((int)$row['seen_ago_s'] > 300) Model::run('UPDATE sessions SET last_seen_at = UTC_TIMESTAMP(), ip = ? WHERE token = ?', [$req->ip, $token]);
+        if ((int)$row['seen_ago_s'] > 300) {
+            Model::run('UPDATE sessions SET last_seen_at = UTC_TIMESTAMP(), ip = ? WHERE token = ?', [$req->ip, $token]);
+            // keep the browser cookie alive while the site is in use
+            if ($viaCookie && $customer) self::setCookie($token, self::COOKIE_DAYS);
+        }
         unset($row['session_age_s'], $row['seen_ago_s']);
         $req->user = $row; $req->token = $token; $req->viaCookie = $viaCookie;
     }
@@ -44,12 +57,11 @@ final class Auth
         if ((int)$u['blocked']) throw new HttpException(403, 'account_blocked');
         $role = (string)$u['role'];
         // this user's expired sessions go first (keeps the table and the device list short)
-        Model::run('DELETE FROM sessions WHERE user_id = ? AND created_at < UTC_TIMESTAMP() - INTERVAL ? DAY', [$userId, $role === 'customer' ? 30 : 7]);
+        Model::run('DELETE FROM sessions WHERE user_id = ? AND COALESCE(last_seen_at, created_at) < UTC_TIMESTAMP() - INTERVAL ? DAY', [$userId, $role === 'customer' ? self::CUSTOMER_IDLE_DAYS : self::STAFF_IDLE_DAYS]);
         $token = rand_hex(32);
         Model::run('INSERT INTO sessions(token, user_id, created_at, last_seen_at, user_agent, ip) VALUES(?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP(), ?, ?)',
             [$token, $userId, mb_substr($req->header('User-Agent'), 0, 250) ?: null, $req->ip]);
-        setcookie(self::COOKIE, $token, ['expires' => time() + 86400 * ($role === 'customer' ? 30 : 7), 'path' => Url::base(),
-            'secure' => Url::isHttps(), 'httponly' => true, 'samesite' => 'Lax']);
+        self::setCookie($token, $role === 'customer' ? self::COOKIE_DAYS : self::STAFF_MAX_DAYS);
         return strtolower($req->header('X-Client')) === 'api' ? ['token' => $token] : [];
     }
 
@@ -70,6 +82,12 @@ final class Auth
     public static function logoutOthers(int $userId, ?string $keep): int
     {
         return $keep ? Model::run('DELETE FROM sessions WHERE user_id = ? AND token != ?', [$userId, $keep]) : Model::run('DELETE FROM sessions WHERE user_id = ?', [$userId]);
+    }
+
+    private static function setCookie(string $token, int $days): void
+    {
+        setcookie(self::COOKIE, $token, ['expires' => time() + 86400 * $days, 'path' => Url::base(),
+            'secure' => Url::isHttps(), 'httponly' => true, 'samesite' => 'Lax']);
     }
 
     private static function clearCookie(): void

@@ -43,6 +43,7 @@ final class SeoController extends Controller
         if ($path === '/robots.txt') $this->robots();
         if ($path === '/sitemap.xml') $this->sitemap();
         if ($first === Config::adminPath() && count($parts) === 1) $this->admin();
+        if ($first === Config::adminPath() && count($parts) === 2 && $parts[1] === 'manifest.webmanifest') $this->adminManifest();
         if ($first === 'p' && isset($parts[1]) && ctype_digit($parts[1])) $this->legacyProduct((int)$parts[1]);
         if ($first === 'print' && count($parts) === 3) $this->printView($parts[1], (int)$parts[2]);
         if ($first === 'certificate' && isset($parts[1])) $this->certificate($parts[1]);
@@ -191,6 +192,21 @@ final class SeoController extends Controller
                 ['src' => Url::base() . 'img/icon-512.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any'],
                 ['src' => Url::base() . 'img/icon-maskable.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable']]];
         header('Cache-Control: public, max-age=3600');
+        Response::text(json_encode($m, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'application/manifest+json');
+    }
+
+    /** The admin panel as its own home-screen app: opens straight into the panel, full screen. */
+    private function adminManifest(): never
+    {
+        $admin = Url::base() . Config::adminPath();
+        $name = Setting::get('store_name', 'RamanPhone');
+        $m = ['name' => $name . ' Admin', 'short_name' => mb_strlen($name) <= 6 ? $name . ' Admin' : 'Admin', 'start_url' => $admin, 'scope' => $admin, 'id' => $admin,
+            'display' => 'standalone', 'orientation' => 'portrait', 'background_color' => '#F7F8FA', 'theme_color' => '#F7F8FA',
+            'icons' => [['src' => Url::base() . 'img/icon-192.png', 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any'],
+                ['src' => Url::base() . 'img/icon-512.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any'],
+                ['src' => Url::base() . 'img/icon-maskable.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable']]];
+        header('X-Robots-Tag: noindex, nofollow');
+        header('Cache-Control: private, max-age=3600');
         Response::text(json_encode($m, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'application/manifest+json');
     }
 

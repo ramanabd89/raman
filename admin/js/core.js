@@ -118,17 +118,70 @@
   const isOwner = () => state.me && state.me.sections === '*';
   const navItems = () => NAV.flatMap(([, items]) => items).filter(([, , sec]) => allowed(sec));
 
+  // Phone layout: the sections used most sit in a bottom tab bar (like an installed app); everything else is under "More".
+  const TAB_ORDER = ['dashboard', 'pos', 'orders', 'products', 'repairs', 'users', 'tradein', 'settings', 'security'];
+  const ICON = {
+    dashboard: '<path d="M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z"/>',
+    pos: '<path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/>',
+    orders: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
+    products: '<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/>',
+    repairs: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>',
+    users: '<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a6 6 0 0 0-4-5.6"/>',
+    tradein: '<path d="M4 7h13l-3-3M20 17H7l3 3"/>',
+    settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 3.1V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.1a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+    security: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+  };
+  const svg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k] || ICON.more}</svg>`;
+  const plain = (l) => l.replace(/^\S+\s+/, ''); // label without its emoji
+  function tabItems() {
+    const vis = navItems();
+    return TAB_ORDER.map((k) => vis.find(([x]) => x === k)).filter(Boolean).slice(0, 4);
+  }
+  function navHtml(active) {
+    return NAV.map(([group, items]) => { const vis = items.filter(([, , sec]) => allowed(sec)); return vis.length ? `<div class="nav-group">${group}</div>${vis.map(([k, l]) => `<a href="#/${k}" class="${k === active ? 'active' : ''}">${l}</a>`).join('')}` : ''; }).join('');
+  }
+  function logout() { api('/auth/logout', { method: 'POST' }).catch(() => {}); try { localStorage.removeItem('user'); } catch { /* ignore */ } state.me = null; showLogin(); }
+  function moreSheet(active) {
+    const u = state.me && state.me.user;
+    modal('القائمة', `<div class="more-user">${u ? `<b>${esc(u.name)}</b><span class="muted num">${esc(u.phone)}</span>` : ''}</div>
+      <nav class="more-nav">${navHtml(active)}</nav>
+      ${window.adminLangPicker ? window.adminLangPicker() : ''}
+      <div class="more-actions"><a class="sm-btn" href="${storeUrl()}" target="_blank">🛒 فتح المتجر</a><button class="sm-btn danger" data-lo>↩ تسجيل الخروج</button></div>`, (m, close) => {
+      m.closest('.modal-bg').classList.add('more-sheet');
+      m.querySelectorAll('.more-nav a').forEach((a) => a.addEventListener('click', close));
+      m.querySelector('[data-lo]').onclick = () => { close(); logout(); };
+    });
+  }
+
+  // Tables read as cards on a phone: every cell gets the name of its column.
+  function labelTables(scope) {
+    scope.querySelectorAll('table.t:not(.var-table)').forEach((t) => {
+      const heads = [...t.querySelectorAll('thead th')].map((th) => th.textContent.trim());
+      if (!heads.length) return;
+      t.classList.add('cardify');
+      t.querySelectorAll('tbody tr, tr').forEach((tr) => { if (tr.parentElement.tagName === 'THEAD') return; [...tr.children].forEach((td, i) => { if (heads[i] && !td.hasAttribute('data-label')) td.setAttribute('data-label', heads[i]); }); });
+    });
+  }
+  new MutationObserver(() => labelTables(document.body)).observe(document.body, { childList: true, subtree: true });
+
   function layout(active, title, actions = '') {
     document.querySelectorAll('.modal-bg').forEach((m) => m.remove());
+    document.body.classList.remove('modal-open');
+    const tabs = tabItems();
+    const inTabs = tabs.some(([k]) => k === active);
     root.innerHTML = `<div class="adm">
       <aside class="adm-side"><div class="logo"><span>لوحة التحكم</span><span class="dot"></span></div>
-        <nav>${NAV.map(([group, items]) => { const vis = items.filter(([, , sec]) => allowed(sec)); return vis.length ? `<div class="nav-group">${group}</div>${vis.map(([k, l]) => `<a href="#/${k}" class="${k === active ? 'active' : ''}">${l}</a>`).join('')}` : ''; }).join('')}</nav>
+        <nav>${navHtml(active)}</nav>
         <div class="bottom"><a href="${storeUrl()}" target="_blank">🛒 فتح المتجر</a>${window.adminLangPicker ? window.adminLangPicker() : ''}<button id="lo">↩ تسجيل الخروج</button></div></aside>
-      <div style="flex:1;min-width:0">
-        <div class="adm-mobile-nav">${navItems().map(([k, l]) => `<a href="#/${k}" class="${k === active ? 'active' : ''}">${l}</a>`).join('')}</div>
-        <div class="adm-main"><div class="adm-top"><h1>${title}</h1><div class="toolbar">${actions}</div></div><div id="content"><div class="spinner"></div></div></div>
-      </div></div>`;
-    $('#lo').onclick = () => { api('/auth/logout', { method: 'POST' }).catch(() => {}); try { localStorage.removeItem('user'); } catch { /* ignore */ } state.me = null; showLogin(); };
+      <div class="adm-body">
+        <div class="adm-main"><div class="adm-top"><h1>${title}</h1><div class="toolbar">${actions}</div></div><div id="content" class="page-in"><div class="spinner"></div></div></div>
+      </div>
+      <nav class="adm-tabbar" aria-label="menu">${tabs.map(([k, l]) => `<a href="#/${k}" class="${k === active ? 'active' : ''}">${svg(k)}<span>${plain(l)}</span></a>`).join('')}
+        <button type="button" class="${inTabs ? '' : 'active'}" id="moreBtn">${svg('more')}<span>المزيد</span></button></nav></div>`;
+    $('#lo').onclick = logout;
+    $('#moreBtn').onclick = () => moreSheet(active);
+    window.scrollTo(0, 0);
     return $('#content');
   }
 
@@ -137,7 +190,8 @@
     bg.className = 'modal-bg';
     bg.innerHTML = `<div class="modal"><h2>${title}<button class="close-btn" data-x>✕</button></h2>${bodyHtml}</div>`;
     document.body.appendChild(bg);
-    const close = () => bg.remove();
+    document.body.classList.add('modal-open');
+    const close = () => { bg.remove(); if (!document.querySelector('.modal-bg')) document.body.classList.remove('modal-open'); };
     bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('[data-x]')) close(); });
     onMount && onMount(bg.querySelector('.modal'), close);
     return close;

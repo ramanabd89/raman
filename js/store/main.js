@@ -118,7 +118,7 @@
     const fl = document.createElement('div'); fl.className = 'footer-links'; fl.innerHTML = `<a href="${U()}faq">${T('faq')}</a> · <a href="${U()}support">${T('support')}</a>`;
     document.querySelector('.footer .container').insertBefore(fl, document.querySelector('.footer .container').lastElementChild);
     if (S.user) {
-      try { const me = await api('/me'); S.adminPath = me.admin_path; S.user = me.user; store.set('user', me.user); RP.syncWish(); } catch { S.user = null; store.del('user'); }
+      try { const me = await api('/me'); S.adminPath = me.admin_path; S.user = me.user; store.set('user', me.user); RP.syncWish(); } catch { /* a weak connection must not sign the customer out; a real 401 already did (api → setAuth) */ }
     }
     store.del('token');
     if (!S.langChosen) {

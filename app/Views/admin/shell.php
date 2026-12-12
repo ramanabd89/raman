@@ -1,11 +1,18 @@
-<?php use App\Core\Url;
+<?php use App\Core\Url; use App\Config\Config;
 // the panel language is known before the page draws (cookie set by the language buttons): no left/right flash
 $al = in_array($_COOKIE['rp_adm_lang'] ?? '', ['ar', 'ku', 'en'], true) ? $_COOKIE['rp_adm_lang'] : (in_array($_COOKIE['rp_lang'] ?? '', ['ar', 'ku', 'en'], true) ? $_COOKIE['rp_lang'] : 'ar');
 ?><!doctype html>
 <html lang="<?= ['ar' => 'ar', 'ku' => 'ckb', 'en' => 'en'][$al] ?>" dir="<?= $al === 'en' ? 'ltr' : 'rtl' ?>" data-adm-lang="<?= e($al) ?>">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#F7F8FA">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Admin">
+  <link rel="manifest" href="<?= e(Url::base() . Config::adminPath() . '/manifest.webmanifest') ?>">
+  <link rel="apple-touch-icon" href="<?= e(path('img/icon-192.png')) ?>">
   <meta name="robots" content="noindex, nofollow">
   <meta name="rp-base" content="<?= e(Url::base()) ?>">
   <title>Admin</title>
