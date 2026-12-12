@@ -18,3 +18,4 @@
 # database dumps contain password hashes and secret keys: never commit them
 /ramanphone.sql
 /database/ramanphone.sql
+/ramanphone.sql.gz
