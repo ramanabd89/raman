@@ -22,6 +22,7 @@ $al = in_array($_COOKIE['rp_adm_lang'] ?? '', ['ar', 'ku', 'en'], true) ? $_COOK
   <link rel="icon" href="<?= e(path('favicon.svg')) ?>" type="image/svg+xml">
   <link rel="stylesheet" href="<?= e(asset('css/style.css')) ?>">
   <link rel="stylesheet" href="<?= e(asset('admin/admin.css')) ?>">
+  <link rel="stylesheet" href="<?= e(asset('admin/mobile.css')) ?>">
 </head>
 <body>
   <div id="root"></div>

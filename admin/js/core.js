@@ -134,6 +134,8 @@
   };
   const svg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k] || ICON.more}</svg>`;
   const plain = (l) => l.replace(/^\S+\s+/, ''); // label without its emoji
+  const WORD = { menu: { ar: 'القائمة', ku: 'مێنیو', en: 'Menu' }, more: { ar: 'المزيد', ku: 'زیاتر', en: 'More' } };
+  const word = (k) => WORD[k][window.ADMIN_LANG] || WORD[k].ar;
   function tabItems() {
     const vis = navItems();
     return TAB_ORDER.map((k) => vis.find(([x]) => x === k)).filter(Boolean).slice(0, 4);
@@ -144,7 +146,7 @@
   function logout() { api('/auth/logout', { method: 'POST' }).catch(() => {}); try { localStorage.removeItem('user'); } catch { /* ignore */ } state.me = null; showLogin(); }
   function moreSheet(active) {
     const u = state.me && state.me.user;
-    modal('القائمة', `<div class="more-user">${u ? `<b>${esc(u.name)}</b><span class="muted num">${esc(u.phone)}</span>` : ''}</div>
+    modal(word('menu'), `<div class="more-user">${u ? `<b>${esc(u.name)}</b><span class="muted num">${esc(u.phone)}</span>` : ''}</div>
       <nav class="more-nav">${navHtml(active)}</nav>
       ${window.adminLangPicker ? window.adminLangPicker() : ''}
       <div class="more-actions"><a class="sm-btn" href="${storeUrl()}" target="_blank">🛒 فتح المتجر</a><button class="sm-btn danger" data-lo>↩ تسجيل الخروج</button></div>`, (m, close) => {
@@ -178,7 +180,7 @@
         <div class="adm-main"><div class="adm-top"><h1>${title}</h1><div class="toolbar">${actions}</div></div><div id="content" class="page-in"><div class="spinner"></div></div></div>
       </div>
       <nav class="adm-tabbar" aria-label="menu">${tabs.map(([k, l]) => `<a href="#/${k}" class="${k === active ? 'active' : ''}">${svg(k)}<span>${plain(l)}</span></a>`).join('')}
-        <button type="button" class="${inTabs ? '' : 'active'}" id="moreBtn">${svg('more')}<span>المزيد</span></button></nav></div>`;
+        <button type="button" class="${inTabs ? '' : 'active'}" id="moreBtn">${svg('more')}<span>${word('more')}</span></button></nav></div>`;
     $('#lo').onclick = logout;
     $('#moreBtn').onclick = () => moreSheet(active);
     window.scrollTo(0, 0);
