@@ -104,7 +104,13 @@ select.input.sm { height: 38px; padding: 0 10px; border-radius: 10px; font-size:
 
 .r-head { margin-bottom: 12px; color: var(--ink-2); }
 .r-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-a.kpi { color: inherit; }
+a.kpi { color: inherit; text-decoration: none; position: relative; cursor: pointer; transition: transform .15s, box-shadow .15s; -webkit-tap-highlight-color: transparent; }
+a.kpi:hover { box-shadow: var(--shadow), 0 0 0 2px var(--brand); }
+a.kpi:active { transform: scale(.98); }
+a.kpi:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.kpi-go { position: absolute; top: 14px; inset-inline-end: 14px; color: var(--ink-2); font-size: 20px; line-height: 1; opacity: .55; }
+[dir="ltr"] .kpi-go { transform: scaleX(-1); }
+a.kpi:hover .kpi-go { color: var(--brand); opacity: 1; }
 
 .pickup-box { margin: 10px 0; background: #F4FBF7; border: 1px solid #CDEFD9; }
 .rc { padding: 8px 12px; border-radius: 12px; margin-bottom: 6px; }

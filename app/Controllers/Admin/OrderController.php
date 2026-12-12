@@ -16,6 +16,7 @@ final class OrderController extends Controller
         $q = tostr($this->qs('q', ''), 50);
         $where = []; $p = [];
         if ($st) { $where[] = 'status = ?'; $p[] = $st; }
+        if ($this->qs('day', '') === 'today') { [$from, $to] = baghdad_range(baghdad_today()); $where[] = 'created_at >= ? AND created_at < ?'; array_push($p, $from, $to); }
         if ($q !== '') {
             if (ctype_digit($q) && strlen($q) < 7) { $where[] = 'id = ?'; $p[] = (int)$q; }
             else { $where[] = '(customer_name LIKE ? OR phone LIKE ?)'; array_push($p, "%$q%", '%' . (norm_phone($q) ?: $q) . '%'); }

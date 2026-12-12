@@ -62,15 +62,16 @@
     const qs = new URLSearchParams(location.hash.split('?')[1] || '');
     const c = layout('orders', 'الطلبات', `
       <select class="input sm" id="fs"><option value="">كل الحالات</option>${Object.entries(ST).map(([k, l]) => `<option value="${k}" ${qs.get('status') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <select class="input sm" id="fd"><option value="">كل الأيام</option><option value="today" ${qs.get('day') === 'today' ? 'selected' : ''}>طلبات اليوم</option></select>
       <input class="input" id="fq" placeholder="بحث بالاسم أو الرقم" value="${esc(qs.get('q') || '')}">`);
     const load = async () => {
-      const p = new URLSearchParams({ status: $('#fs').value, q: $('#fq').value });
+      const p = new URLSearchParams({ status: $('#fs').value, day: $('#fd').value, q: $('#fq').value });
       const r = await api(`/admin/orders?${p}&${pg('orders')}`);
       c.innerHTML = `<div class="card panel">${ordersTable(r.items)}</div>`;
       bindOrderTable(c, load);
       pager(c, 'orders', r, load);
     };
-    $('#fs').onchange = () => { PAGE.orders = 1; load(); };
+    $('#fs').onchange = $('#fd').onchange = () => { PAGE.orders = 1; load(); };
     let deb; $('#fq').oninput = () => { clearTimeout(deb); deb = setTimeout(() => { PAGE.orders = 1; load(); }, 300); };
     load();
   }

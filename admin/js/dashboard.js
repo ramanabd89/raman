@@ -16,15 +16,20 @@
       no_cron: ['🟠', 'المهام اليومية (Cron) غير مفعّلة', 'النسخ الاحتياطي اليومي يحتاج Cron في Hostinger. انسخ الأمر من الإعدادات.', '#/settings'],
     };
     const warnHtml = (s.warnings || []).length ? `<div class="card panel warn-box"><h3>قبل الافتتاح — يحتاج انتباهك</h3>${s.warnings.map((w) => { const [ic, t, d, link] = W[w] || ['⚠️', w, '', '']; return `<div class="warn-row"><span>${ic}</span><div><b>${t}</b><div class="muted">${d}</div></div>${link ? `<a class="sm-btn primary" href="${esc(link)}">إصلاح</a>` : ''}</div>`; }).join('')}</div>` : '';
+    // Each card opens the list behind its number — only for sections this account may open.
+    const K = (href, sec, label, val, sub = '', style = '') => {
+      const body = `<div class="lbl">${label}</div><div class="val num"${style ? ` style="${style}"` : ''}>${val}</div>${sub ? `<div class="muted" style="font-size:12px">${sub}</div>` : ''}`;
+      return ADM.allowed(sec) ? `<a class="card kpi" href="#/${href}">${body}<span class="kpi-go" aria-hidden="true">‹</span></a>` : `<div class="card kpi">${body}</div>`;
+    };
     c.innerHTML = warnHtml + `
       <div class="kpis">
-        ${s.finance ? `<div class="card kpi"><div class="lbl">المبيعات (طلبات مُسلّمة)</div><div class="val num">${fmt(s.revenue)} <small>د.ع</small></div><div class="muted" style="font-size:12px">اليوم: ${fmt(s.revenue_today)}</div></div>` : ''}
-        <div class="card kpi"><div class="lbl">كل الطلبات</div><div class="val num">${s.orders}</div></div>
-        <div class="card kpi"><div class="lbl">بانتظار المراجعة</div><div class="val num" style="color:var(--brand)">${s.pending}</div></div>
-        <div class="card kpi"><div class="lbl">طلبات اليوم</div><div class="val num">${s.today}</div></div>
-        <div class="card kpi"><div class="lbl">الزبائن</div><div class="val num">${s.customers}</div></div>
-        <a class="card kpi" href="#/repairs"><div class="lbl">🔧 تصليحات مفتوحة</div><div class="val num">${s.open_repairs}</div><div class="muted" style="font-size:12px">مواعيد اليوم: ${s.repairs_today}</div></a>
-        <div class="card kpi"><div class="lbl">المنتجات</div><div class="val num">${s.products}</div></div>
+        ${s.finance ? K('orders?status=delivered', 'orders', 'المبيعات (طلبات مُسلّمة)', `${fmt(s.revenue)} <small>د.ع</small>`, `اليوم: ${fmt(s.revenue_today)}`) : ''}
+        ${K('orders', 'orders', 'كل الطلبات', s.orders)}
+        ${K('orders?status=pending', 'orders', 'بانتظار المراجعة', s.pending, '', 'color:var(--brand)')}
+        ${K('orders?day=today', 'orders', 'طلبات اليوم', s.today)}
+        ${K('users', 'customers', 'الزبائن', s.customers)}
+        ${K('repairs', 'repairs', '🔧 تصليحات مفتوحة', s.open_repairs, `مواعيد اليوم: ${s.repairs_today}`)}
+        ${K('products', 'products', 'المنتجات', s.products)}
       </div>
       <div class="two">
         <div class="card panel"><h3>آخر الطلبات</h3>${ADM.ordersTable(s.recent, false)}</div>
