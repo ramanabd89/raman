@@ -12,35 +12,55 @@ use App\Models\Variant;
 
 final class ProductController extends Controller
 {
+    /** Shop sellers add products and edit their own; buying prices (cost, profit) stay with the owner. */
+    private function isSeller(): bool { return $this->user()['role'] === 'seller'; }
+    private function forViewer(array $p): array
+    {
+        $p['mine'] = (int)($p['created_by'] ?? 0) === $this->uid();
+        if (!$this->isSeller()) return $p;
+        unset($p['cost_price'], $p['low_margin']);
+        if (!empty($p['variants'])) foreach ($p['variants'] as &$v) unset($v['cost_price'], $v['cost']);
+        return $p;
+    }
+
     public function list(): array
     {
         [$page, $limit, $offset] = \App\Core\Paginator::from($this->req->query, 50, 200);
         $q = array_merge($this->req->query, ['sort' => $this->qs('sort', 'newest'), 'limit' => $limit, 'offset' => $offset]);
-        $items = Product::decorateAdmin(Product::attachVariants(Product::list($q, true)));
+        $items = array_map([$this, 'forViewer'], Product::decorateAdmin(Product::attachVariants(Product::list($q, true))));
         return \App\Core\Paginator::result($items, Product::count($q, true), $page, $limit);
     }
 
     public function create(): array
     {
         $v = Product::values($this->req->body);
+        if ($this->isSeller()) { $v['cost_price'] = null; foreach ($v['variants'] as &$x) $x['cost_price'] = null; unset($x); }
         $id = Model::tx(function () use ($v) {
             Model::run('INSERT INTO products(' . implode(',', Product::FIELDS) . ', created_at) VALUES(' . Model::marks(Product::FIELDS) . ', UTC_TIMESTAMP())', array_map(fn($f) => $v[$f], Product::FIELDS));
             $pid = Model::lastId();
+            Model::run('UPDATE products SET created_by = ? WHERE id = ?', [$this->uid(), $pid]);
             Product::saveVariants($pid, $v['variants']); Product::saveTags($pid, $v['tag_ids']); Product::saveCompat($pid, $v['compatible_models']); Product::index($pid);
             $stock = (int)Model::val('SELECT stock FROM products WHERE id = ?', [$pid]);
             if ($stock) StockMovement::record($pid, null, $stock, 'initial', null, $this->user()['name']);
             return $pid;
         });
         AuditLog::add($this->req, 'product_create', ['id' => $id, 'name' => $v['name_ku'], 'price' => $v['price']]);
-        return Product::adminOne($id);
+        return $this->forViewer(Product::adminOne($id));
     }
 
     public function update(): array
     {
-        $v = Product::values($this->req->body);
         $id = $this->id();
-        $before = Model::one('SELECT price, stock, image, images FROM products WHERE id = ?', [$id]);
+        $before = Model::one('SELECT price, stock, image, images, cost_price, created_by FROM products WHERE id = ?', [$id]);
         if (!$before) throw new HttpException(404, 'not_found');
+        if ($this->isSeller() && (int)$before['created_by'] !== $this->uid()) throw new HttpException(403, 'not_your_product');
+        $v = Product::values($this->req->body);
+        if ($this->isSeller()) {
+            // the seller never sees buying prices, so the stored ones are kept as they are
+            $v['cost_price'] = $before['cost_price'];
+            $costs = []; foreach (Product::variants($id) as $x) $costs[$x['id']] = $x['cost_price'];
+            foreach ($v['variants'] as &$x) $x['cost_price'] = $x['id'] ? ($costs[$x['id']] ?? null) : null; unset($x);
+        }
         $bv = []; foreach (Product::variants($id) as $x) $bv[$x['id']] = $x['stock'];
         Model::tx(function () use ($v, $id, $before, $bv) {
             Model::run('UPDATE products SET ' . implode(', ', array_map(fn($f) => "$f = ?", Product::FIELDS)) . ' WHERE id = ?', array_merge(array_map(fn($f) => $v[$f], Product::FIELDS), [$id]));
@@ -52,7 +72,7 @@ final class ProductController extends Controller
         // photos removed in this edit are deleted from disk when nothing else uses them
         foreach (array_diff(array_merge([$before['image']], parse_json($before['images'], [])), array_merge([$v['image']], parse_json($v['images'], []))) as $old) \App\Services\MediaCleanupService::deleteIfUnused($old);
         AuditLog::add($this->req, 'product_update', ['id' => $id, 'name' => $v['name_ku'], 'price' => [$before['price'], $v['price']], 'stock' => [$before['stock'], $v['stock']]]);
-        return Product::adminOne($id);
+        return $this->forViewer(Product::adminOne($id));
     }
 
     public function delete(): array

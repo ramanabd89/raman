@@ -4,6 +4,7 @@
   const ADM = window.ADM;
   const { $, esc, fmt, pg, pager, safeImg, ERR, state, api, toast, upload, layout, modal, imgField, bindUploads, langFields, bindLangTabs } = ADM;
 
+  const isSeller = () => state.me && state.me.user.role === 'seller';
   const catName = (id) => { const c = state.catsCache.find((x) => x.id === id); if (!c) return '—'; const p = state.catsCache.find((x) => x.id === c.parent_id); return p ? `${p.name_ku} › ${c.name_ku}` : c.name_ku; };
   const catOptions = (sel, allowTopOnly = false) => state.catsCache.filter((c) => !allowTopOnly || !c.parent_id)
     .map((c) => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(c.parent_id ? '— ' + catName(c.id) : c.name_ku)}</option>`).join('');
@@ -22,13 +23,13 @@
         ${list.map((p) => `<tr>
           <td><img src="${safeImg(p.image)}"></td>
           <td><b>${esc(p.name_ku)}</b><br><span class="muted">${esc(p.name_en || '')}</span>
-            <div>${p.is_used ? `<span class="pill" style="background:#CCFBF1;color:#0F766E">♻️ مستعمل ${esc(p.condition_grade || '')}${p.battery_health ? ` · 🔋${p.battery_health}%` : ''}</span> ` : ''}${p.model_code ? `<span class="pill num" dir="ltr">${esc(p.model_code)}</span> ` : ''}${!p.active ? '<span class="pill" style="background:var(--red-soft);color:var(--red)">مسودة مخفية</span> ' : ''}${p.featured ? '<span class="pill">مميز</span> ' : ''}${p.flash_sale ? '<span class="pill" style="background:var(--red-soft);color:var(--red)">تخفيض سريع</span> ' : ''}${p.trending ? '<span class="pill" style="background:#EEF0F4;color:var(--ink)">رائج</span>' : ''}${p.low_margin ? ' <span class="pill" style="background:var(--red-soft);color:var(--red)" title="الربح أقل من الحد الأدنى بالإعدادات">⚠️ ربح قليل</span>' : ''}${p.cost_price == null && !(p.variants || []).some((v) => v.cost_price != null) ? ' <span class="pill" style="background:#FFF4E5;color:#D97706" title="بدون سعر الشراء ما ينحسب الربح">بدون سعر شراء</span>' : ''}</div></td>
+            <div>${p.is_used ? `<span class="pill" style="background:#CCFBF1;color:#0F766E">♻️ مستعمل ${esc(p.condition_grade || '')}${p.battery_health ? ` · 🔋${p.battery_health}%` : ''}</span> ` : ''}${p.model_code ? `<span class="pill num" dir="ltr">${esc(p.model_code)}</span> ` : ''}${!p.active ? '<span class="pill" style="background:var(--red-soft);color:var(--red)">مسودة مخفية</span> ' : ''}${p.featured ? '<span class="pill">مميز</span> ' : ''}${p.flash_sale ? '<span class="pill" style="background:var(--red-soft);color:var(--red)">تخفيض سريع</span> ' : ''}${p.trending ? '<span class="pill" style="background:#EEF0F4;color:var(--ink)">رائج</span>' : ''}${p.low_margin ? ' <span class="pill" style="background:var(--red-soft);color:var(--red)" title="الربح أقل من الحد الأدنى بالإعدادات">⚠️ ربح قليل</span>' : ''}${!isSeller() && p.cost_price == null && !(p.variants || []).some((v) => v.cost_price != null) ? ' <span class="pill" style="background:#FFF4E5;color:#D97706" title="بدون سعر الشراء ما ينحسب الربح">بدون سعر شراء</span>' : ''}</div></td>
           <td>${esc(catName(p.category_id))}</td>
           <td class="num">${p.has_variants ? '<span class="muted">من </span>' : ''}<b>${fmt(p.price)}</b>${p.old_price ? `<br><s class="muted">${fmt(p.old_price)}</s>` : ''}${p.has_variants ? `<br><span class="muted">${p.variants.length} أنواع</span>` : ''}${p.usd_priced ? `<br><span class="pill" style="background:#E6F7EF;color:var(--green)">$${fmt(p.has_variants ? Math.min(...p.variants.map((v) => v.price_usd || Infinity)) : p.price_usd)}</span>` : ''}</td>
-          <td class="num" style="font-weight:800;color:${p.stock === 0 ? 'var(--red)' : p.stock <= 3 ? '#D97706' : 'inherit'}">${p.stock}<br><button class="sm-btn" data-restock="${p.id}" style="margin-top:4px;font-size:12px">+ إضافة</button></td>
+          <td class="num" style="font-weight:800;color:${p.stock === 0 ? 'var(--red)' : p.stock <= 3 ? '#D97706' : 'inherit'}">${p.stock}${isSeller() ? '' : `<br><button class="sm-btn" data-restock="${p.id}" style="margin-top:4px;font-size:12px">+ إضافة</button>`}</td>
           <td class="num">${p.sold}</td>
           <td>${p.active ? '<span class="st delivered">ظاهر</span>' : '<span class="st cancelled">مخفي</span>'}</td>
-          <td><div class="row-actions"><button class="sm-btn" data-edit="${p.id}">تعديل</button><button class="sm-btn danger" data-del="${p.id}">حذف</button></div></td>
+          <td><div class="row-actions">${!isSeller() || p.mine ? `<button class="sm-btn" data-edit="${p.id}">تعديل</button>` : ''}${isSeller() ? '' : `<button class="sm-btn danger" data-del="${p.id}">حذف</button>`}</div></td>
         </tr>`).join('')}</tbody></table></div>`;
       state.productsCache = list;
       c.querySelectorAll('[data-edit]').forEach((b) => b.onclick = () => productForm(list.find((p) => p.id === Number(b.dataset.edit)), load));
@@ -70,7 +71,7 @@
         <div class="field"><label data-cur-label="السعر">السعر (د.ع) *</label><input class="input num" type="number" min="0" step="any" name="price" value="${p.usd_priced ? (p.price_usd ?? '') : (p.price ?? '')}" required><div class="muted usd-hint" data-hint="price"></div></div>
         <div class="field"><label data-cur-label="السعر القديم (للخصم)">السعر القديم (للخصم)</label><input class="input num" type="number" min="0" step="any" name="old_price" value="${p.usd_priced ? (p.old_price_usd ?? '') : (p.old_price ?? '')}"><div class="muted usd-hint" data-hint="old_price"></div></div>
         <div class="field"><label>المخزون</label><input class="input num" type="number" min="0" name="stock" value="${p.stock ?? 0}"></div>
-        <div class="field"><label>سعر الشراء (د.ع) — سري، لحساب الربح</label><input class="input num" type="number" min="0" name="cost_price" value="${p.cost_price ?? ''}" placeholder="اختياري"><div class="muted usd-hint" id="marginHint"></div></div>
+        ${isSeller() ? '' : `<div class="field"><label>سعر الشراء (د.ع) — سري، لحساب الربح</label><input class="input num" type="number" min="0" name="cost_price" value="${p.cost_price ?? ''}" placeholder="اختياري"><div class="muted usd-hint" id="marginHint"></div></div>`}
         <div class="field"><label>عدد المبيعات</label><div class="input num" style="display:flex;align-items:center;background:#F2F3F6" title="ينحسب تلقائياً من الطلبات">${p.sold ?? 0} <span class="muted" style="margin-inline-start:8px;font-size:13px">(تلقائي من الطلبات)</span></div></div>
         <div class="field full"><label>الأنواع (السعة / اللون) — اختياري. إذا أضفت أنواعاً، السعر والمخزون يؤخذان منها</label>
           <div id="variants"></div><button type="button" class="sm-btn" id="addVar">+ إضافة نوع</button> <button type="button" class="sm-btn primary" id="genVar">⚡ توليد من القوالب</button><div id="genBox"></div></div>
@@ -126,12 +127,12 @@
       ['price', 'old_price'].forEach((n) => m.querySelector(`[name=${n}]`).addEventListener('input', refreshCur));
       const drawVars = () => {
         const box = m.querySelector('#variants');
-        box.innerHTML = variants.length ? `<table class="t var-table"><thead><tr><th>النوع (مثل 256GB · أسود)</th><th>السعر</th><th>السعر القديم</th><th>المخزون</th><th>سعر الشراء</th><th>SKU</th><th></th></tr></thead><tbody>${variants.map((v, i) => `<tr>
+        box.innerHTML = variants.length ? `<table class="t var-table"><thead><tr><th>النوع (مثل 256GB · أسود)</th><th>السعر</th><th>السعر القديم</th><th>المخزون</th>${isSeller() ? '' : '<th>سعر الشراء</th>'}<th>SKU</th><th></th></tr></thead><tbody>${variants.map((v, i) => `<tr>
           <td><input class="input sm" dir="ltr" data-v="${i}" data-k="label" value="${esc(v.label || '')}"></td>
           <td><input class="input sm num" type="number" min="0" step="any" data-v="${i}" data-k="price" value="${v.price ?? ''}"></td>
           <td><input class="input sm num" type="number" min="0" step="any" data-v="${i}" data-k="old_price" value="${v.old_price ?? ''}"></td>
           <td><input class="input sm num" type="number" min="0" data-v="${i}" data-k="stock" value="${v.stock ?? 0}"></td>
-          <td><input class="input sm num" type="number" min="0" data-v="${i}" data-k="cost_price" value="${v.cost_price ?? ''}" placeholder="د.ع"></td>
+          ${isSeller() ? '' : `<td><input class="input sm num" type="number" min="0" data-v="${i}" data-k="cost_price" value="${v.cost_price ?? ''}" placeholder="د.ع"></td>`}
           <td><input class="input sm num" dir="ltr" maxlength="60" data-v="${i}" data-k="sku" value="${esc(v.sku || '')}"></td>
           <td><button type="button" class="sm-btn danger" data-rmv="${i}">×</button></td></tr>`).join('')}</tbody></table>` : '';
         box.querySelectorAll('[data-v]').forEach((inp) => inp.oninput = () => { variants[inp.dataset.v][inp.dataset.k] = inp.value; });
@@ -184,6 +185,7 @@
       m.querySelector('#bundleSearch').oninput = drawBundle;
       const minProfit = Number(state.settingsCache.min_profit) || 0;
       const marginHint = () => {
+        if (!m.querySelector('[name=cost_price]')) return;
         const cost = Number(m.querySelector('[name=cost_price]').value); const el = m.querySelector('[name=price]');
         const price = isUsd() ? toIqd(el.value) : Number(el.value);
         const h = m.querySelector('#marginHint');
@@ -192,7 +194,7 @@
         h.textContent = `الربح: ${fmt(profit)} د.ع (${Math.round((profit / price) * 100)}%)${profit < minProfit ? ' ⚠️ أقل من الحد الأدنى' : ''}`;
         h.style.color = profit < minProfit ? 'var(--red)' : 'var(--green)';
       };
-      ['cost_price', 'price'].forEach((n) => m.querySelector(`[name=${n}]`).addEventListener('input', marginHint));
+      ['cost_price', 'price'].forEach((n) => { const el = m.querySelector(`[name=${n}]`); if (el) el.addEventListener('input', marginHint); });
       marginHint();
       const drawGal = () => {
         m.querySelector('#gal').innerHTML = gallery.map((g, i) => `<span><img src="${safeImg(g)}"><button type="button" data-rmg="${i}">×</button></span>`).join('');
@@ -330,7 +332,7 @@
     });
   }
 
-  const REASONS = { order: '🛒 طلب', cancel: '↩️ إلغاء طلب', admin_edit: '✏️ تعديل المنتج', restock: '📦 بضاعة جديدة', return: '↩️ مرتجع', damage: '💥 تالف', correction: '🔧 تصحيح جرد', initial: '🆕 مخزون أولي', tradein: '♻️ جهاز من التبديل' };
+  const REASONS = { order: '🛒 طلب', cancel: '↩️ إلغاء طلب', admin_edit: '✏️ تعديل المنتج', restock: '📦 بضاعة جديدة', return: '↩️ مرتجع', damage: '💥 تالف', correction: '🔧 تصحيح جرد', initial: '🆕 مخزون أولي', tradein: '♻️ جهاز من التبديل', pos: '🧾 بيع بالمحل' };
   async function stock() {
     const c = layout('stock', 'حركة المخزن');
     const sr = await api(`/admin/stock?${pg('stock')}`);

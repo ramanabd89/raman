@@ -47,7 +47,13 @@ final class User extends Model
     }
     public static function staff(): array
     {
-        return array_map(fn($u) => ['totp_enabled' => (bool)$u['totp_enabled']] + $u, self::all("SELECT id, name, phone, role, totp_enabled, created_at FROM users WHERE role != 'customer' ORDER BY id"));
+        // with this month's shop sales and the products each one added
+        [$a] = baghdad_range(substr(baghdad_today(), 0, 8) . '01');
+        return array_map(fn($u) => self::ints(['totp_enabled' => (bool)$u['totp_enabled']] + $u, ['sales_n', 'sales_total', 'products_n']), self::all("SELECT u.id, u.name, u.phone, u.role, u.totp_enabled, u.created_at,
+            COALESCE(s.n, 0) sales_n, COALESCE(s.t, 0) sales_total, COALESCE(pr.n, 0) products_n FROM users u
+            LEFT JOIN (SELECT sold_by, COUNT(*) n, SUM(total) t FROM orders WHERE channel = 'pos' AND status != 'cancelled' AND created_at >= ? GROUP BY sold_by) s ON s.sold_by = u.id
+            LEFT JOIN (SELECT created_by, COUNT(*) n FROM products GROUP BY created_by) pr ON pr.created_by = u.id
+            WHERE u.role != 'customer' ORDER BY u.id", [$a]));
     }
     public static function setRole(int $id, string $role): void
     {

@@ -33,10 +33,11 @@
     works: ['يشتغل كله؟', { yes: 'نعم', no: 'بيه عطل' }],
     box: ['الكرتونة والشاحن', { yes: 'موجود', no: 'غير موجود' }],
   };
-  const ROLES = { admin: 'المالك (كل الصلاحيات)', manager: 'مدير', orders: 'موظف طلبات', products: 'موظف منتجات ومخزن', technician: 'فني تصليح' };
+  const ROLES = { admin: 'المالك (كل الصلاحيات)', manager: 'مدير', orders: 'موظف طلبات', products: 'موظف منتجات ومخزن', technician: 'فني تصليح', seller: 'بائع (يبيع بالمحل ويضيف منتجات)' };
   const SRC = { tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook', snapchat: 'Snapchat', friend: 'صديق', influencer: 'مؤثر', google: 'Google', store: 'من المحل', other: 'غير ذلك', unknown: 'لم يُحدد' };
   const ST = { pending: 'قيد الانتظار', preparing: 'قيد التجهيز', shipping: 'في الطريق', delivered: 'تم التوصيل', cancelled: 'ملغي' };
   const ERR = {
+    not_your_product: 'تكدر تعدّل بس المنتجات اللي أنت ضفتها', cart_empty: 'ضيف منتج واحد على الأقل',
     repair_closed: 'التصليح مُسلَّم ولا يمكن تغيير حالته', tradein_model: 'الموديل غير متوفر', coupon_exists: 'هذا الكود موجود مسبقاً',
     usd_price_too_high: 'سعر الدولار غير منطقي (أكثر من 50,000$) — تأكد أنك كتبته بالدولار وليس بالدينار', usd_rate_missing: 'حدد سعر صرف الدولار من الإعدادات أولاً',
     invalid_city: 'مدينة غير موجودة في قائمة التوصيل', wrong_2fa_code: 'رمز التحقق غير صحيح', login_expired: 'انتهت المهلة، سجّل الدخول من جديد',
@@ -55,8 +56,9 @@
     const res = await fetch(`${BASE}api${path}`, { method, headers, credentials: 'same-origin', body: opts.body instanceof FormData ? opts.body : opts.body ? JSON.stringify(opts.body) : undefined });
     const data = await res.json().catch(() => ({}));
     if (res.status === 403 && data.error === 'csrf_failed' && !opts._retried) { await fetch(`${BASE}api/csrf`, { credentials: 'same-origin' }).catch(() => {}); return api(path, { ...opts, _retried: true }); }
-    if (res.status === 401 || res.status === 403) { if (path !== '/auth/login') showLogin(ERR[data.error] || ''); }
-    if (!res.ok) { const e = new Error(ERR[data.error] || data.error || 'خطأ'); e.code = data.error; throw e; }
+    if (res.status === 401 || (res.status === 403 && data.error !== 'not_your_product')) { if (path !== '/auth/login') showLogin(ERR[data.error] || ''); }
+    // our own wording first, else the server's translated message (it carries numbers such as the allowed maximum)
+    if (!res.ok) { const e = new Error((ERR[data.error] || data.message || data.error || 'خطأ') + (data.detail ? ` — ${data.detail}` : '')); e.code = data.error; e.data = data; throw e; }
     return data;
   }
 
@@ -107,8 +109,8 @@
 
   const NAV = [
     ['الرئيسية', [['dashboard', '📊 لوحة المعلومات', 'dashboard'], ['analytics', '👁️ تحليل الزوار', 'analytics']]],
-    ['المبيعات والطلبات', [['orders', '📦 الطلبات', 'orders'], ['users', '👥 الزبائن', 'customers'], ['carts', '🛒 السلات المتروكة', 'carts'], ['tradein', '🔄 تبديل الأجهزة', 'tradein'], ['repairs', '🔧 التصليح', 'repairs'], ['coupons', '🏷️ الكوبونات', 'coupons'], ['expenses', '💸 المصاريف والأرباح', 'expenses']]],
-    ['المخزن والمنتجات', [['products', '📱 المنتجات', 'products'], ['bulk', '💱 تغيير الأسعار بالجملة', 'products'], ['categories', '🗂️ الأقسام', 'catalog'], ['presets', '📐 قوالب الأنواع والسعات', 'products'], ['tags', '🔖 ملصقات المنتجات', 'catalog'], ['reviews', '⭐ تقييمات الزبائن', 'reviews'], ['stock', '📋 حركة المخزن', 'stock']]],
+    ['المبيعات والطلبات', [['pos', '🧾 البيع بالمحل', 'pos'], ['orders', '📦 الطلبات', 'orders'], ['users', '👥 الزبائن', 'customers'], ['carts', '🛒 السلات المتروكة', 'carts'], ['tradein', '🔄 تبديل الأجهزة', 'tradein'], ['repairs', '🔧 التصليح', 'repairs'], ['coupons', '🏷️ الكوبونات', 'coupons'], ['expenses', '💸 المصاريف والأرباح', 'expenses']]],
+    ['المخزن والمنتجات', [['products', '📱 المنتجات', 'products'], ['bulk', '💱 تغيير الأسعار بالجملة', 'pricing'], ['categories', '🗂️ الأقسام', 'catalog'], ['presets', '📐 قوالب الأنواع والسعات', 'pricing'], ['tags', '🔖 ملصقات المنتجات', 'catalog'], ['reviews', '⭐ تقييمات الزبائن', 'reviews'], ['stock', '📋 حركة المخزن', 'stock']]],
     ['الموقع', [['banners', '🖼️ البانرات', 'banners'], ['faqs', '❓ الأسئلة الشائعة', 'faqs'], ['settings', '⚙️ الإعدادات', 'admin_only']]],
     ['الأمان', [['staff', '🧑‍💼 مدراء النظام', 'admin_only'], ['security', '🔒 الأمان والنسخ', 'all']]],
   ];

@@ -205,4 +205,9 @@ return [
     'err.imei_in_use' => 'هذا الـIMEI مسجل على طلب ثاني',
     'sms.repair_reply' => 'اكو رد جديد على طلب التصليح {code}. تگدر تشوفه بصفحة التصليحات.',
     'sms.repair_extra' => 'بخصوص التصليح {code} تم طلب موافقتك على كلفة إضافية ({price} د.ع) داخل حسابك.',
+    'pos.walk_in' => 'زبون المحل',
+    'pos.shop' => 'المحل',
+    'tg.pos_sale' => "🧾 <b>بيع بالمحل #{id}</b>\n{total} د.ع — {seller}",
+    'err.pos_discount_too_high' => 'الخصم أكثر من المسموح (أقصى حد {max} د.ع)',
+    'err.not_your_product' => 'تكدر تعدّل بس المنتجات اللي أنت ضفتها',
 ];

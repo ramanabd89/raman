@@ -17,7 +17,7 @@ final class Setting extends Model
         'max_cart_items', 'max_item_qty', 'max_addresses', 'repair_booking_days'];
 
     /** Editable by the owner but never public. */
-    public const PRIVATE = ['max_pending_orders', 'confirm_over', 'usd_rate', 'usd_round', 'min_profit', 'low_stock_threshold', 'trust_proxy',
+    public const PRIVATE = ['max_pending_orders', 'confirm_over', 'usd_rate', 'usd_round', 'min_profit', 'low_stock_threshold', 'pos_max_discount_pct', 'trust_proxy',
         'repair_pickup', 'repair_pickup_fee', 'repair_free_diagnosis', 'repair_honest_pct', 'repair_open', 'repair_close', 'repair_closed_days', 'repair_slot_capacity', 'repair_sms_notify',
         'otpiq_api_key', 'otpiq_provider', 'otp_test_mode', 'otp_allowed_prefixes',
         'telegram_enabled', 'telegram_bot_token', 'telegram_chat_id', 'telegram_lang',
@@ -31,7 +31,7 @@ final class Setting extends Model
     public const SECRETS = ['otpiq_api_key', 'telegram_bot_token'];
     /** Numbers with a sane range (admin input is clamped here, not trusted). */
     public const RANGES = ['backup_keep_days' => [1, 90], 'tradein_round_step' => [1, 100000], 'tradein_max_deduction' => [0, 95], 'tradein_resale_markup_pct' => [0, 300],
-        'used_default_warranty_days' => [0, 730], 'max_cart_items' => [1, 200], 'max_item_qty' => [1, 999], 'bundle_fallback_max_price' => [0, 100000000],
+        'used_default_warranty_days' => [0, 730], 'max_cart_items' => [1, 200], 'pos_max_discount_pct' => [0, 100], 'max_item_qty' => [1, 999], 'bundle_fallback_max_price' => [0, 100000000],
         'max_addresses' => [1, 100], 'repair_booking_days' => [1, 365], 'rl_otp_ip' => [1, 1000], 'rl_otp_phone' => [1, 100], 'rl_auth_fail' => [1, 1000],
         'rl_suggest_min' => [10, 1000], 'rl_warranty' => [5, 1000], 'cache_max_files' => [50, 5000], 'repair_pickup_radius_km' => [0, 2000],
         'referral_reward_value' => [0, 100000000], 'referral_invitee_bonus' => [0, 100000000], 'referral_min_order' => [0, 1000000000]];

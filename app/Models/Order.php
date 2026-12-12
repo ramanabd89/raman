@@ -68,6 +68,83 @@ final class Order extends Model
         return $zone ? max(0, toint($zone['fee'])) : Setting::int('delivery_fee');
     }
 
+    /**
+     * Locks the products and variants of the lines (same id order everywhere: no deadlocks), checks stock,
+     * takes it, and prices every line from the database. Must run inside a transaction.
+     * @return array{0:int,1:array} [subtotal, lines]
+     */
+    private static function takeStock(array $items, int $maxQty): array
+    {
+        $subtotal = 0; $lines = [];
+        $ids = array_values(array_unique(array_map(fn($it) => toint($it['id'] ?? 0), $items)));
+        sort($ids); // same lock order in every transaction: no deadlocks between two checkouts
+        $locked = [];
+        foreach (self::all('SELECT * FROM products WHERE id IN (' . self::marks($ids) . ') AND active = 1 ORDER BY id FOR UPDATE', $ids) as $row) $locked[$row['id']] = $row;
+        $allVariants = [];
+        foreach (self::all('SELECT * FROM product_variants WHERE product_id IN (' . self::marks($ids) . ') ORDER BY product_id, sort, id FOR UPDATE', $ids) as $v) $allVariants[$v['product_id']][] = $v;
+        $taken = []; // stock already used by earlier lines of this same order
+        foreach ($items as $it) {
+            $qty = max(1, min(toint($it['qty'] ?? 1, 1), $maxQty));
+            $p = $locked[toint($it['id'] ?? 0)] ?? null;
+            if (!$p) throw new HttpException(409, 'product_unavailable');
+            $variants = $allVariants[$p['id']] ?? [];
+            $price = $p['price']; $variant = null;
+            if ($variants) {
+                foreach ($variants as $v) if ($v['id'] === toint($it['variant_id'] ?? 0)) $variant = $v;
+                if (!$variant) throw new HttpException(422, 'choose_variant', ['detail' => $p['name_ku']]);
+                $k = 'v' . $variant['id'];
+                if ($variant['stock'] - ($taken[$k] ?? 0) < $qty) throw new HttpException(409, 'out_of_stock', ['detail' => "{$p['name_ku']} ({$variant['label']})"]);
+                $taken[$k] = ($taken[$k] ?? 0) + $qty;
+                $price = $variant['price'];
+                self::run('UPDATE product_variants SET stock = stock - ? WHERE id = ?', [$qty, $variant['id']]);
+            } else {
+                $k = 'p' . $p['id'];
+                if ($p['stock'] - ($taken[$k] ?? 0) < $qty) throw new HttpException(409, 'out_of_stock', ['detail' => $p['name_ku']]);
+                $taken[$k] = ($taken[$k] ?? 0) + $qty;
+            }
+            self::run('UPDATE products SET stock = stock - ?, sold = sold + ? WHERE id = ?', [$qty, $qty, $p['id']]);
+            $subtotal += $price * $qty;
+            $lines[] = ['p' => $p, 'qty' => $qty, 'price' => $price, 'variant' => $variant];
+        }
+        return [$subtotal, $lines];
+    }
+
+    /**
+     * A sale rung up in the shop by a staff member (POS): paid in cash on the spot, so it is delivered at once.
+     * Prices and stock come from the database; a discount over pos_max_discount_pct needs the owner or a manager.
+     */
+    public static function placeInStore(array $staff, array $in): array
+    {
+        $items = array_slice(is_array($in['items'] ?? null) ? $in['items'] : [], 0, max(1, Setting::int('max_cart_items', 50)));
+        if (!$items) throw new HttpException(422, 'cart_empty');
+        $maxQty = max(1, Setting::int('max_item_qty', 99));
+        $name = tostr($in['customer_name'] ?? '', 80) ?: __('pos.walk_in');
+        $phone = ($in['phone'] ?? '') !== '' ? norm_phone($in['phone']) : '';
+        if ($phone !== '' && !is_valid_phone($phone)) throw new HttpException(422, 'invalid_input', ['fields' => ['phone']]);
+        $discount = max(0, toint($in['discount'] ?? 0));
+        $order = self::tx(function () use ($staff, $in, $items, $maxQty, $name, $phone, $discount) {
+            [$subtotal, $lines] = self::takeStock($items, $maxQty);
+            $capPct = in_array($staff['role'], ['admin', 'manager'], true) ? 100 : max(0, min(100, Setting::int('pos_max_discount_pct', 10)));
+            if ($discount > (int)floor($subtotal * $capPct / 100)) throw new HttpException(422, 'pos_discount_too_high', ['max' => (int)floor($subtotal * $capPct / 100)]);
+            $total = $subtotal - $discount;
+            $customer = $phone !== '' ? self::one('SELECT id FROM users WHERE phone = ?', [$phone]) : null;
+            self::run("INSERT INTO orders(user_id, customer_name, phone, city, address, note, subtotal, delivery_fee, wallet_used, total, discount, source, status, payment_method, channel, sold_by, created_at, updated_at, delivered_at)
+                VALUES(?,?,?,?,?,?,?,0,0,?,?,'store','delivered','cash','pos',?,UTC_TIMESTAMP(),UTC_TIMESTAMP(),UTC_TIMESTAMP())",
+                [$customer['id'] ?? null, $name, $phone !== '' ? $phone : '—', Setting::get('store_city') ?: __('pos.shop'), __('pos.shop'), tostr($in['note'] ?? '', 500), $subtotal, $total, $discount, $staff['id']]);
+            $oid = self::lastId();
+            foreach ($lines as $l) {
+                $cost = $l['variant'] && $l['variant']['cost_price'] !== null ? $l['variant']['cost_price'] : $l['p']['cost_price'];
+                self::run('INSERT INTO order_items(order_id, product_id, variant_id, variant_label, name, image, price, qty, cost, imei) VALUES(?,?,?,?,?,?,?,?,?,?)',
+                    [$oid, $l['p']['id'], $l['variant']['id'] ?? null, $l['variant']['label'] ?? null, $l['p']['name_ku'], $l['p']['image'], $l['price'], $l['qty'], $cost, $l['p']['imei'] ?? null]);
+                StockMovement::record((int)$l['p']['id'], $l['variant']['id'] ?? null, -$l['qty'], 'pos', "#$oid", $staff['name']);
+            }
+            return self::find($oid);
+        });
+        $full = self::withItems($order);
+        TelegramService::event('tg_new_order', 'tg.pos_sale', ['id' => $full['id'], 'total' => iqd($full['total']), 'seller' => $staff['name']]);
+        return $full;
+    }
+
     /** Places the order inside a transaction; all prices, discounts and stock come from the database. */
     public static function place(array $user, array $in): array
     {
@@ -87,37 +164,7 @@ final class Order extends Model
         if ($maxPending > 0 && (int)self::val("SELECT COUNT(*) FROM orders WHERE status = 'pending' AND (user_id = ? OR phone = ?)", [$user['id'], $phone]) >= $maxPending) throw new HttpException(429, 'too_many_pending');
 
         $order = self::tx(function () use ($user, $in, $items, $name, $phone, $city, $address, $maxQty) {
-            $subtotal = 0; $lines = [];
-            $ids = array_values(array_unique(array_map(fn($it) => toint($it['id'] ?? 0), $items)));
-            sort($ids); // same lock order in every transaction: no deadlocks between two checkouts
-            $locked = [];
-            foreach (self::all('SELECT * FROM products WHERE id IN (' . self::marks($ids) . ') AND active = 1 ORDER BY id FOR UPDATE', $ids) as $row) $locked[$row['id']] = $row;
-            $allVariants = [];
-            foreach (self::all('SELECT * FROM product_variants WHERE product_id IN (' . self::marks($ids) . ') ORDER BY product_id, sort, id FOR UPDATE', $ids) as $v) $allVariants[$v['product_id']][] = $v;
-            $taken = []; // stock already used by earlier lines of this same order
-            foreach ($items as $it) {
-                $qty = max(1, min(toint($it['qty'] ?? 1, 1), $maxQty));
-                $p = $locked[toint($it['id'] ?? 0)] ?? null;
-                if (!$p) throw new HttpException(409, 'product_unavailable');
-                $variants = $allVariants[$p['id']] ?? [];
-                $price = $p['price']; $variant = null;
-                if ($variants) {
-                    foreach ($variants as $v) if ($v['id'] === toint($it['variant_id'] ?? 0)) $variant = $v;
-                    if (!$variant) throw new HttpException(422, 'choose_variant', ['detail' => $p['name_ku']]);
-                    $k = 'v' . $variant['id'];
-                    if ($variant['stock'] - ($taken[$k] ?? 0) < $qty) throw new HttpException(409, 'out_of_stock', ['detail' => "{$p['name_ku']} ({$variant['label']})"]);
-                    $taken[$k] = ($taken[$k] ?? 0) + $qty;
-                    $price = $variant['price'];
-                    self::run('UPDATE product_variants SET stock = stock - ? WHERE id = ?', [$qty, $variant['id']]);
-                } else {
-                    $k = 'p' . $p['id'];
-                    if ($p['stock'] - ($taken[$k] ?? 0) < $qty) throw new HttpException(409, 'out_of_stock', ['detail' => $p['name_ku']]);
-                    $taken[$k] = ($taken[$k] ?? 0) + $qty;
-                }
-                self::run('UPDATE products SET stock = stock - ?, sold = sold + ? WHERE id = ?', [$qty, $qty, $p['id']]);
-                $subtotal += $price * $qty;
-                $lines[] = ['p' => $p, 'qty' => $qty, 'price' => $price, 'variant' => $variant];
-            }
+            [$subtotal, $lines] = self::takeStock($items, $maxQty);
             $bundleOff = Product::bundleDiscount($lines);
             $net = $subtotal - $bundleOff; // coupon, delivery and trade-in all work on the bundle price
             $discount = 0; $code = null;

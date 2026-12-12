@@ -41,6 +41,7 @@
       ${F('facebook', 'رابط فيسبوك')}
       ${F('tiktok', 'رابط تيك توك')}
       <div class="field"><label>🌐 لغة المتجر الافتراضية</label><select class="input" name="default_lang">${[['ku', 'کوردی'], ['ar', 'العربية'], ['en', 'English']].map(([k, l]) => `<option value="${k}" ${(s.default_lang || 'ku') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      ${F('pos_max_discount_pct', '🧾 أعلى خصم يقدر البائع يسويه بالمحل (% من مجموع الفاتورة)', 'number', 'min="0" max="100"')}
       ${F('low_stock_threshold', '⚠️ تنبيه المخزون القليل عند (قطعة)', 'number', 'min="0"')}
       <div class="field"><label>🛰️ السيرفر خلف Cloudflare / بروكسي</label><select class="input" name="trust_proxy"><option value="0" ${s.trust_proxy !== '1' ? 'selected' : ''}>لا</option><option value="1" ${s.trust_proxy === '1' ? 'selected' : ''}>نعم (اقرأ IP الزبون الحقيقي من البروكسي)</option></select></div>
 
@@ -156,7 +157,7 @@
   async function security() {
     const c = layout('security', 'الأمان والنسخ الاحتياطي');
     const [me, backups, log] = await Promise.all([api('/me'), isOwner() ? api('/admin/backups') : [], isOwner() ? api('/admin/log').then((r) => r.items) : []]);
-    const ACTIONS = { repair_status: 'تغيير حالة تصليح', repair_extra: 'طلب كلفة إضافية', repair_price: 'سعر تصليح', tradein_model: 'تعديل سعر موديل تبديل', tradein_rules: 'نسب خصم التبديل', tradein_review: 'فحص جهاز تبديل', tradein_list_used: 'عرض تبديل كمستعمل', cache_clear: 'مسح الكاش', stock_adjust: 'تعديل المخزن', expense_add: 'إضافة مصروف', expense_delete: 'حذف مصروف', bulk_price: 'تغيير أسعار بالجملة', variant_presets: 'قوالب الأنواع', staff_role: 'تغيير صلاحية موظف', coupon_create: 'إضافة كوبون', coupon_update: 'تعديل كوبون', coupon_delete: 'حذف كوبون', usd_reprice: 'تحديث الأسعار حسب الدولار', order_status: 'تغيير حالة طلب', product_create: 'إضافة منتج', product_update: 'تعديل منتج', product_delete: 'حذف منتج', category_create: 'إضافة قسم', category_delete: 'حذف قسم', banner_delete: 'حذف بانر', user_update: 'تعديل زبون', settings_update: 'تعديل الإعدادات', backup_download: 'تنزيل نسخة احتياطية', '2fa_enabled': 'تفعيل التحقق بخطوتين', '2fa_disabled': 'إيقاف التحقق بخطوتين' };
+    const ACTIONS = { repair_status: 'تغيير حالة تصليح', repair_extra: 'طلب كلفة إضافية', repair_price: 'سعر تصليح', tradein_model: 'تعديل سعر موديل تبديل', tradein_rules: 'نسب خصم التبديل', tradein_review: 'فحص جهاز تبديل', tradein_list_used: 'عرض تبديل كمستعمل', cache_clear: 'مسح الكاش', stock_adjust: 'تعديل المخزن', expense_add: 'إضافة مصروف', expense_delete: 'حذف مصروف', bulk_price: 'تغيير أسعار بالجملة', variant_presets: 'قوالب الأنواع', staff_role: 'تغيير صلاحية موظف', staff_create: 'إضافة حساب موظف', staff_password: 'تغيير كلمة سر موظف', pos_sale: 'بيع بالمحل', coupon_create: 'إضافة كوبون', coupon_update: 'تعديل كوبون', coupon_delete: 'حذف كوبون', usd_reprice: 'تحديث الأسعار حسب الدولار', order_status: 'تغيير حالة طلب', product_create: 'إضافة منتج', product_update: 'تعديل منتج', product_delete: 'حذف منتج', category_create: 'إضافة قسم', category_delete: 'حذف قسم', banner_delete: 'حذف بانر', user_update: 'تعديل زبون', settings_update: 'تعديل الإعدادات', backup_download: 'تنزيل نسخة احتياطية', '2fa_enabled': 'تفعيل التحقق بخطوتين', '2fa_disabled': 'إيقاف التحقق بخطوتين' };
     c.innerHTML = `
       <div class="card panel" id="tfaPanel"><h3>🔐 التحقق بخطوتين لحسابك</h3>
         ${me.user.totp_enabled ? `<p><span class="st delivered">مفعّل ✓</span> عند الدخول يُطلب رمز من تطبيق Authenticator.</p>
@@ -208,23 +209,46 @@
     };
   }
 
+  // Staff: the owner creates worker accounts here (no store sign-up needed), sets their role, resets passwords,
+  // and sees each worker's shop sales this month and the products they added.
   async function staff() {
     const c = layout('staff', 'مدراء النظام', '<button class="btn btn-primary" id="addS">+ إضافة موظف</button>');
     const list = await api('/admin/staff');
-    c.innerHTML = `<div class="card panel" style="background:#FFFBF7;border:2px solid #FBE2D3">💡 كل موظف يشوف بس الأقسام اللي تخص شغله. الموظف لازم يسجّل بالمتجر أولاً، بعدها تضيفه هنا برقمه. أنصح كل موظف يفعّل التحقق بخطوتين.
-        <ul style="margin:8px 0 0;line-height:1.9"><li><b>مدير:</b> كل شي عدا الإعدادات والموظفين والنسخ الاحتياطي</li><li><b>موظف طلبات:</b> الطلبات، الزبائن، السلات المتروكة</li><li><b>موظف منتجات ومخزن:</b> المنتجات، الأقسام، حركة المخزن</li><li><b>فني تصليح:</b> التصليحات بس</li></ul></div>
-      <div class="card panel"><table class="t"><thead><tr><th>الاسم</th><th>الموبايل</th><th>الصلاحية</th><th>تحقق بخطوتين</th><th></th></tr></thead>${list.map((u) => `<tr>
+    c.innerHTML = `<div class="card panel" style="background:#FFFBF7;border:2px solid #FBE2D3">💡 أضف العامل هنا مباشرة برقمه واسمه وكلمة سر، ويدخل من رابط لوحة التحكم. كل موظف يشوف بس الأقسام اللي تخص شغله:
+        <ul style="margin:8px 0 0;line-height:1.9"><li><b>بائع:</b> البيع بالمحل + إضافة منتجات (بدون أسعار الشراء، وما يكدر يحذف أو يغيّر الأسعار بالجملة، ويعدّل بس المنتجات اللي ضافها)</li>
+        <li><b>مدير:</b> كل شي عدا الإعدادات والموظفين والنسخ الاحتياطي</li><li><b>موظف طلبات:</b> الطلبات، الزبائن، السلات المتروكة، البيع بالمحل</li>
+        <li><b>موظف منتجات ومخزن:</b> المنتجات، الأقسام، حركة المخزن</li><li><b>فني تصليح:</b> التصليحات بس</li></ul>
+        <p class="muted" style="margin:8px 0 0">أنصح كل موظف يفعّل التحقق بخطوتين.</p></div>
+      <div class="card panel"><table class="t"><thead><tr><th>الاسم</th><th>الموبايل</th><th>الصلاحية</th><th>مبيعات المحل هذا الشهر</th><th>منتجات ضافها</th><th>تحقق بخطوتين</th><th></th></tr></thead>${list.map((u) => `<tr>
         <td><b>${esc(u.name)}</b></td><td class="num">${esc(u.phone)}</td>
         <td>${u.id === state.me.user.id ? `<span class="pill">${esc(ROLES[u.role])}</span> (أنت)` : `<select class="input sm" data-role="${u.id}">${Object.entries(ROLES).map(([k, l]) => `<option value="${k}" ${k === u.role ? 'selected' : ''}>${l}</option>`).join('')}<option value="customer">— إزالة من الموظفين —</option></select>`}</td>
-        <td>${u.totp_enabled ? '<span class="st delivered">مفعّل</span>' : '<span class="st pending">غير مفعّل</span>'}</td><td></td></tr>`).join('')}</table></div>`;
+        <td class="num">${u.sales_n ? `<a href="#/pos?seller=${u.id}">${u.sales_n} · ${fmt(u.sales_total)} د.ع</a>` : '<span class="muted">—</span>'}</td>
+        <td class="num">${u.products_n || '<span class="muted">—</span>'}</td>
+        <td>${u.totp_enabled ? '<span class="st delivered">مفعّل</span>' : '<span class="st pending">غير مفعّل</span>'}</td>
+        <td>${u.id === state.me.user.id ? '' : `<button class="sm-btn" data-pw="${u.id}" data-name="${esc(u.name)}">🔑 كلمة سر جديدة</button>`}</td></tr>`).join('')}</table></div>`;
     c.querySelectorAll('[data-role]').forEach((sel) => sel.onchange = async () => {
       if (!confirm(sel.value === 'customer' ? 'إزالة هذا الموظف؟' : `تغيير الصلاحية إلى «${ROLES[sel.value]}»؟`)) return staff();
       try { await api(`/admin/staff/${sel.dataset.role}`, { method: 'PUT', body: { role: sel.value } }); toast('تم الحفظ'); staff(); } catch (e) { toast(e.message); staff(); }
     });
-    $('#addS').onclick = () => modal('إضافة موظف', `<form id="sf2"><div class="field"><label>رقم موبايل الموظف (لازم يكون مسجّل بالمتجر)</label><input class="input num" name="phone" required style="text-align:start"></div>
-      <div class="field"><label>الصلاحية</label><select class="input" name="role">${Object.entries(ROLES).filter(([k]) => k !== 'admin').map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}<option value="admin">${ROLES.admin}</option></select></div>
+    c.querySelectorAll('[data-pw]').forEach((b) => b.onclick = () => modal(`كلمة سر جديدة — ${esc(b.dataset.name)}`, `<form id="pwf">
+        <div class="field"><label>كلمة السر الجديدة (8 أحرف على الأقل)</label><input class="input" type="text" name="password" minlength="8" required autocomplete="new-password" dir="ltr"></div>
+        <p class="muted">الموظف يطلع من كل أجهزته ويدخل بكلمة السر الجديدة.</p><button class="btn btn-primary btn-block">حفظ</button></form>`, (m, close) => {
+      m.querySelector('#pwf').onsubmit = async (e) => { e.preventDefault(); try { await api(`/admin/staff/${b.dataset.pw}`, { method: 'PUT', body: { password: e.target.password.value } }); close(); toast('تم الحفظ'); } catch (err) { toast(err.message); } };
+    }));
+    $('#addS').onclick = () => modal('إضافة موظف', `<form id="sf2">
+      <div class="field"><label>رقم موبايل الموظف</label><input class="input num" name="phone" required inputmode="tel" placeholder="07XXXXXXXXX" style="text-align:start"></div>
+      <div class="field"><label>الصلاحية</label><select class="input" name="role">${Object.entries(ROLES).filter(([k]) => k !== 'admin').map(([k, l]) => `<option value="${k}" ${k === 'seller' ? 'selected' : ''}>${l}</option>`).join('')}<option value="admin">${ROLES.admin}</option></select></div>
+      <div class="field"><label>اسم الموظف</label><input class="input" name="name" maxlength="80"></div>
+      <div class="field"><label>كلمة السر (8 أحرف على الأقل)</label><input class="input" type="text" name="password" minlength="8" autocomplete="new-password" dir="ltr"></div>
+      <p class="muted" style="font-size:12px">إذا الرقم مسجّل بالمتجر من قبل، ينضاف للموظفين بحسابه الحالي (الاسم وكلمة السر ما يتغيرون). إذا جديد، ينعمل حساب بهذا الاسم وكلمة السر.</p>
       <button class="btn btn-primary btn-block">إضافة</button></form>`, (m, close) => {
-      m.querySelector('#sf2').onsubmit = async (e) => { e.preventDefault(); try { await api('/admin/staff', { method: 'POST', body: Object.fromEntries(new FormData(e.target)) }); close(); toast('تمت الإضافة'); staff(); } catch (err) { toast(err.code === 'phone_not_found' ? 'هذا الرقم غير مسجل بالمتجر' : err.message); } };
+      m.querySelector('#sf2').onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          const r = await api('/admin/staff', { method: 'POST', body: Object.fromEntries(new FormData(e.target)) });
+          close(); toast(r.created ? 'انعمل حساب الموظف — يدخل من رابط لوحة التحكم برقمه وكلمة السر' : 'تمت الإضافة'); staff();
+        } catch (err) { toast(err.code === 'password_short' ? 'كلمة السر لازم 8 أحرف على الأقل' : err.code === 'invalid_input' ? 'اكتب رقم موبايل عراقي واسم الموظف' : err.message); }
+      };
     });
   }
 

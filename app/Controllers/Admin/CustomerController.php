@@ -50,25 +50,47 @@ final class CustomerController extends Controller
     }
 
     public function staff(): array { return User::staff(); }
+    /**
+     * Owner adds a staff member. A phone already signed up just gets the role; a new phone gets a new account
+     * with the name and password the owner types (the worker signs in with them at the admin address).
+     */
     public function addStaff(): array
     {
         $phone = norm_phone($this->in('phone', ''));
         $role = (string)$this->in('role', '');
+        if (!is_valid_phone($phone)) throw new HttpException(422, 'invalid_input', ['fields' => ['phone']]);
         if (!in_array($role, Auth::STAFF_ROLES, true)) throw new HttpException(422, 'invalid_input', ['fields' => ['role']]);
         $u = User::byPhone($phone);
-        if (!$u) throw new HttpException(404, 'phone_not_found');
-        User::setRole((int)$u['id'], $role);
-        AuditLog::add($this->req, 'staff_role', ['phone' => $phone, 'from' => $u['role'], 'to' => $role]);
-        return ['ok' => true];
+        if ($u) {
+            User::setRole((int)$u['id'], $role);
+            AuditLog::add($this->req, 'staff_role', ['phone' => $phone, 'from' => $u['role'], 'to' => $role]);
+            return ['ok' => true, 'created' => false];
+        }
+        $name = tostr($this->in('name', ''), 80);
+        $password = (string)$this->in('password', '');
+        if ($name === '') throw new HttpException(422, 'invalid_input', ['fields' => ['name']]);
+        if (mb_strlen($password) < 8) throw new HttpException(422, 'password_short', ['min' => 8]);
+        $id = User::create($name, $phone, $password, null, $role, $this->req->ip);
+        AuditLog::add($this->req, 'staff_create', ['id' => $id, 'phone' => $phone, 'role' => $role]);
+        return ['ok' => true, 'created' => true, 'id' => $id];
     }
     public function updateStaff(): array
     {
         $id = $this->id();
         if ($id === $this->uid()) throw new HttpException(422, 'cannot_demote_self');
-        $role = (string)$this->in('role', '');
-        if ($role !== 'customer' && !in_array($role, Auth::STAFF_ROLES, true)) throw new HttpException(422, 'invalid_input', ['fields' => ['role']]);
         $u = User::find($id);
         if (!$u) throw new HttpException(404, 'not_found');
+        // new password typed by the owner (a worker who forgot theirs): every session of that worker ends
+        if (($pw = (string)$this->in('password', '')) !== '') {
+            if (!Auth::isStaff($u['role'])) throw new HttpException(403, 'forbidden');
+            if (mb_strlen($pw) < 8) throw new HttpException(422, 'password_short', ['min' => 8]);
+            User::setPassword($id, $pw);
+            Model::run('DELETE FROM sessions WHERE user_id = ?', [$id]);
+            AuditLog::add($this->req, 'staff_password', ['phone' => $u['phone']]);
+            if ($this->in('role') === null) return ['ok' => true];
+        }
+        $role = (string)$this->in('role', '');
+        if ($role !== 'customer' && !in_array($role, Auth::STAFF_ROLES, true)) throw new HttpException(422, 'invalid_input', ['fields' => ['role']]);
         User::setRole($id, $role);
         AuditLog::add($this->req, 'staff_role', ['phone' => $u['phone'], 'from' => $u['role'], 'to' => $role]);
         return ['ok' => true];

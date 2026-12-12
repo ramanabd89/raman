@@ -11,7 +11,7 @@
     users: ADM.users, settings: ADM.settings, security: ADM.security,
     carts: ADM.carts, expenses: ADM.expenses, bulk: ADM.bulk,
     presets: ADM.presets, tags: ADM.tags, stock: ADM.stock,
-    analytics: ADM.analytics, staff: ADM.staff, faqs: ADM.faqs,
+    analytics: ADM.analytics, staff: ADM.staff, faqs: ADM.faqs, pos: ADM.pos,
   };
 
   async function render() {

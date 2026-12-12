@@ -22,7 +22,7 @@ final class AccountController extends Controller
     {
         $u = $this->user();
         $out = ['user' => Auth::publicUser($u), 'stats' => Order::stats((int)$u['id'])];
-        if (Auth::isStaff($u['role'])) { $out['admin_path'] = path(Config::adminPath()); $out['sections'] = StaffRbacMiddleware::ROLE_SECTIONS[$u['role']]; }
+        if (Auth::isStaff($u['role'])) { $out['admin_path'] = path(Config::adminPath()); $out['sections'] = StaffRbacMiddleware::ROLE_SECTIONS[$u['role']]; $out['pos_max_discount_pct'] = Setting::int('pos_max_discount_pct', 10); }
         return $out;
     }
 

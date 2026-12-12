@@ -199,7 +199,9 @@ final class SeoController extends Controller
     {
         $u = $this->req->user;
         $section = $kind === 'repair' ? 'repairs' : 'orders';
-        if (!$u || !Auth::isStaff($u['role']) || !StaffRbacMiddleware::canAccess($u['role'], $section)) self::errorPage(403);
+        // shop sellers print the receipt of a sale they rang up
+        $posReceipt = $kind === 'order' && $u && StaffRbacMiddleware::canAccess($u['role'], 'pos') && Order::find($id) && (int)(Order::find($id)['sold_by'] ?? 0) === (int)$u['id'];
+        if (!$u || !Auth::isStaff($u['role']) || (!StaffRbacMiddleware::canAccess($u['role'], $section) && !$posReceipt)) self::errorPage(403);
         Lang::set(in_array($this->qs('lang'), Lang::LANGS, true) ? $this->qs('lang') : Lang::current());
         $size = $this->qs('size') === '80' ? '80' : 'a4';
         if ($kind === 'order') {

@@ -134,3 +134,16 @@ html[dir="ltr"] .adm-side { border-left: 0; }
 /* paging */
 .pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 14px 0; }
 .pager .sm-btn[disabled] { opacity: .4; cursor: default; }
+/* shop sales (POS) */
+.pos-results { max-height: 60vh; overflow-y: auto; margin-top: 10px; }
+.pos-item { display: flex; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.pos-item img { width: 52px; height: 52px; border-radius: 10px; object-fit: cover; background: #F4F5F8; flex: none; }
+.pos-info { flex: 1; min-width: 0; }
+.pos-info b { overflow-wrap: anywhere; }
+.pos-info select { margin-top: 6px; width: 100%; }
+.pos-qty { white-space: nowrap; }
+.pos-qty span { display: inline-block; min-width: 26px; text-align: center; font-weight: 800; }
+.pos-total { margin: 12px 0; padding: 12px; border-radius: 12px; background: #F4F5F8; display: grid; gap: 4px; }
+.pos-total .big { font-size: 20px; }
+.pos-filter { align-items: end; }
+@media (min-width: 1000px) { .two.pos { grid-template-columns: 1fr 1fr; } }

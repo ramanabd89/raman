@@ -35,7 +35,7 @@ final class Kernel
             }
             (new SeoController($req))->handle();
         } catch (HttpException $e) {
-            if ($isApi) Response::json(['error' => $e->errCode, 'message' => Lang::has('err.' . $e->errCode) ? __('err.' . $e->errCode) : __('err.generic')] + $e->extra, $e->status);
+            if ($isApi) Response::json(['error' => $e->errCode, 'message' => Lang::has('err.' . $e->errCode) ? __('err.' . $e->errCode, array_filter($e->extra, 'is_scalar')) : __('err.generic')] + $e->extra, $e->status);
             SeoController::errorPage($e->status);
         } catch (Throwable $e) {
             error_log('[RamanPhone] ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());

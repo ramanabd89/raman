@@ -24,6 +24,8 @@ final class SettingController extends Controller
             $s['cron_url'] = $url;
             $s['cron_command'] = 'wget -q -O /dev/null "' . $url . '"';
         } else unset($s['cron_secret_key'], $s['analytics_secret']);
+        // a seller only needs what the product form uses
+        if ($this->user()['role'] === 'seller') $s = array_intersect_key($s, array_flip(['usd_rate', 'usd_round', 'variant_presets', 'pos_max_discount_pct', 'store_name', 'used_default_warranty_days']));
         return $s;
     }
 

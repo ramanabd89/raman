@@ -201,4 +201,9 @@ return [
     'err.imei_in_use' => 'This IMEI is already on another order',
     'sms.repair_reply' => 'New technician reply on repair {code}. Open My Repairs to view it.',
     'sms.repair_extra' => 'Repair {code} needs your approval for an extra cost ({price} IQD). Open your account to reply.',
+    'pos.walk_in' => 'Walk-in customer',
+    'pos.shop' => 'Shop',
+    'tg.pos_sale' => "🧾 <b>Shop sale #{id}</b>\n{total} IQD — {seller}",
+    'err.pos_discount_too_high' => 'Discount is above the allowed limit (max {max} IQD)',
+    'err.not_your_product' => 'You can only edit products you added',
 ];

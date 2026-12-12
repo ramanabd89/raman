@@ -10,7 +10,7 @@ namespace App\Core;
 final class Auth
 {
     public const COOKIE = 'rp_sid';
-    public const STAFF_ROLES = ['admin', 'manager', 'orders', 'technician', 'products'];
+    public const STAFF_ROLES = ['admin', 'manager', 'orders', 'technician', 'products', 'seller'];
 
     public static function isStaff($role): bool { return in_array($role, self::STAFF_ROLES, true); }
 

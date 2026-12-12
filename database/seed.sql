@@ -116,7 +116,7 @@ INSERT INTO `settings` (`key`, `value`) VALUES
 ('used_default_warranty_days', '30'), ('max_cart_items', '50'), ('max_item_qty', '99'), ('bundle_fallback_max_price', '50000'),
 ('search_synonyms', '[]'), ('used_enabled', '1'), ('accessories_enabled', '1'), ('max_addresses', '15'), ('repair_booking_days', '30'),
 ('repair_pickup_radius_km', '0'), ('rl_otp_ip', '30'), ('rl_otp_phone', '8'), ('rl_auth_fail', '30'), ('rl_suggest_min', '60'), ('rl_warranty', '30'),
-('cache_max_files', '500');
+('cache_max_files', '500'), ('pos_max_discount_pct', '10');
 
 INSERT INTO `repair_services` (`id`, `key`, `name_ku`, `name_ar`, `name_en`, `needs_diagnosis`, `sort`, `active`) VALUES
 (1, 'screen', 'گۆڕینی شاشە', 'تبديل الشاشة', 'Screen replacement', 0, 0, 1),

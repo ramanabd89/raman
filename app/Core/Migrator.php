@@ -16,8 +16,8 @@ use Throwable;
  */
 final class Migrator
 {
-    public const VERSION = 4;
-    private const STEPS = [2 => 'migration_phase2.sql', 3 => 'migration_phase3.sql', 4 => 'migration_phase4.sql'];
+    public const VERSION = 5;
+    private const STEPS = [2 => 'migration_phase2.sql', 3 => 'migration_phase3.sql', 4 => 'migration_phase4.sql', 5 => 'migration_phase5.sql'];
     // duplicate column · duplicate key name · table exists · can't drop (missing) · FK already exists/missing
     private const ALREADY_DONE = [1060, 1061, 1050, 1091, 1826, 1022];
 
