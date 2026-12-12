@@ -29,7 +29,7 @@ final class TelegramService
     public static function send(string $html, ?string $token = null, ?string $chat = null): array
     {
         $token = trim($token ?? Setting::get('telegram_bot_token'));
-        $chat = trim($chat ?? Setting::get('telegram_chat_id'));
+        $chat = self::chatId($chat ?? Setting::get('telegram_chat_id'));
         if ($bad = self::tokenProblem($token)) return [false, $bad];
         if ($chat === '') return [false, 'no_chat'];
         [$st, $body] = HttpClient::post('https://api.telegram.org/bot' . $token . '/sendMessage', ['Content-Type: application/json'],
@@ -38,6 +38,15 @@ final class TelegramService
         $desc = json_decode($body, true)['description'] ?? ($st === 0 ? 'network_error' : "HTTP $st");
         error_log("Telegram notify failed: $desc");
         return [false, self::errorCode($st, (string)$desc)];
+    }
+
+    /** A chat id typed on an Arabic/Kurdish keyboard (٠-٩ / ۰-۹, spaces) → plain digits; @channel names pass as they are. */
+    public static function chatId(string $v): string
+    {
+        $v = preg_replace('/\s+/u', '', $v);
+        $digits = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+        $fa = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+        return str_replace([...$digits, ...$fa, '−'], [...range(0, 9), ...range(0, 9), '-'], $v);
     }
 
     /** Why a token can't be used, or null. The bot's @username is a common mix-up with its token. */
