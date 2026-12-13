@@ -37,6 +37,7 @@ $al = in_array($_COOKIE['rp_adm_lang'] ?? '', ['ar', 'ku', 'en'], true) ? $_COOK
   <script src="<?= e(asset('admin/js/repairs.js')) ?>"></script>
   <script src="<?= e(asset('admin/js/settings.js')) ?>"></script>
   <script src="<?= e(asset('admin/js/pos.js')) ?>"></script>
+  <script src="<?= e(asset('admin/js/ai.js')) ?>"></script>
   <script src="<?= e(asset('admin/js/main.js')) ?>"></script>
 </body>
 </html>

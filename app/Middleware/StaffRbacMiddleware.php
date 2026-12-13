@@ -14,11 +14,11 @@ final class StaffRbacMiddleware
 {
     public const ROLE_SECTIONS = [
         'admin' => '*',
-        'manager' => ['dashboard', 'pos', 'orders', 'customers', 'carts', 'tradein', 'repairs', 'products', 'pricing', 'catalog', 'stock', 'coupons', 'expenses', 'analytics', 'faqs', 'banners', 'reviews'],
-        'orders' => ['dashboard', 'pos', 'orders', 'customers', 'carts', 'tradein', 'repairs'],
-        'technician' => ['dashboard', 'repairs'],
-        'products' => ['dashboard', 'products', 'pricing', 'catalog', 'stock', 'reviews'],
-        'seller' => ['dashboard', 'pos', 'products'],
+        'manager' => ['dashboard', 'pos', 'orders', 'customers', 'carts', 'tradein', 'repairs', 'products', 'pricing', 'catalog', 'stock', 'coupons', 'expenses', 'analytics', 'faqs', 'banners', 'reviews', 'ai'],
+        'orders' => ['dashboard', 'pos', 'orders', 'customers', 'carts', 'tradein', 'repairs', 'ai'],
+        'technician' => ['dashboard', 'repairs', 'ai'],
+        'products' => ['dashboard', 'products', 'pricing', 'catalog', 'stock', 'reviews', 'ai'],
+        'seller' => ['dashboard', 'pos', 'products', 'ai'],
     ];
     /** first path segment after /api/admin/ → section */
     public const SECTION_OF = [
@@ -27,7 +27,7 @@ final class StaffRbacMiddleware
         'categories' => 'catalog', 'tags' => 'catalog', 'stock' => 'stock', 'coupons' => 'coupons',
         'expenses' => 'expenses', 'profit' => 'expenses', 'tradeins' => 'tradein', 'tradein-models' => 'tradein', 'tradein-rules' => 'tradein',
         'repairs' => 'repairs', 'repair-prices' => 'repairs', 'repair-services' => 'repairs', 'analytics' => 'analytics', 'faqs' => 'faqs',
-        'banners' => 'banners', 'reviews' => 'reviews', 'print' => 'orders', 'pos' => 'pos',
+        'banners' => 'banners', 'reviews' => 'reviews', 'print' => 'orders', 'pos' => 'pos', 'ai' => 'ai',
     ];
 
     public static function canAccess(string $role, string $section): bool

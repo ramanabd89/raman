@@ -143,6 +143,14 @@ $r->post('/api/admin/pos/sale', [Admin\PosController::class, 'sale'], $AW);
 $r->get('/api/admin/pos/sales', [Admin\PosController::class, 'sales'], $A);
 $r->get('/api/admin/pos/config', [Admin\PosController::class, 'config'], $A);
 $r->post('/api/admin/pos/config', [Admin\PosController::class, 'saveConfig'], $AW);
+// AI assistant (OpenRouter)
+$r->get('/api/admin/ai/status', [Admin\AiController::class, 'status'], $A);
+$r->get('/api/admin/ai/models', [Admin\AiController::class, 'models'], $A);
+$r->get('/api/admin/ai/products', [Admin\AiController::class, 'products'], $A);
+$r->post('/api/admin/ai/test', [Admin\AiController::class, 'test'], $AW);
+$r->post('/api/admin/ai/compare', [Admin\AiController::class, 'compare'], $AW);
+$r->post('/api/admin/ai/describe', [Admin\AiController::class, 'describe'], $AW);
+$r->post('/api/admin/ai/chat', [Admin\AiController::class, 'chat'], $AW);
 $r->get('/api/admin/pos/sims', [Admin\PosController::class, 'sims'], $A);
 $r->post('/api/admin/pos/sims/:id', [Admin\PosController::class, 'simUpdate'], $AW);
 $r->get('/api/admin/staff', [Admin\CustomerController::class, 'staff'], $A);

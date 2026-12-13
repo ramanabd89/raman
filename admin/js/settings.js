@@ -60,6 +60,15 @@
       <div class="field full"><label>أرسل إشعار عند</label><div class="f-chips">${[['tg_new_order', 'طلب جديد'], ['tg_high_value', 'طلب بقيمة عالية'], ['tg_order_cancelled', 'إلغاء طلب'], ['tg_new_repair', 'حجز تصليح'], ['tg_repair_decision', 'رد الزبون على كلفة إضافية'], ['tg_repair_comment', 'تعليق على تصليح'], ['tg_low_stock', 'مخزون قليل']].map(([k, l]) => `<label class="check-inline"><input type="checkbox" name="${k}" value="1" ${s[k] !== '0' ? 'checked' : ''}> ${l}</label>`).join('')}</div></div>
       <div class="field full"><div class="toolbar"><button type="button" class="sm-btn primary" id="tgTest">✈️ إرسال رسالة تجربة</button><span class="muted" id="tgTestRes"></span></div></div>
 
+      <div class="field full set-sec"><h3>🤖 الذكاء الاصطناعي (OpenRouter)</h3><p class="muted">مساعد يقارن بين الموبايلات، يكتب وصف المنتجات، ويجاوب على أسئلتك، وياخذ أسعار ومخزون المحل من النظام. افتح openrouter.ai، سوّي حساب، اشحن رصيد، ومن Keys سوّي مفتاح وحطه هنا. الدفع حسب الاستخدام.</p></div>
+      <div class="field"><label>المساعد الذكي</label><select class="input" name="ai_enabled"><option value="0" ${s.ai_enabled !== '1' ? 'selected' : ''}>مطفأ</option><option value="1" ${s.ai_enabled === '1' ? 'selected' : ''}>شغّال</option></select></div>
+      <div class="field"><label>مفتاح OpenRouter API</label><input class="input" dir="ltr" autocomplete="off" name="openrouter_api_key" value="${esc(s.openrouter_api_key || '')}" placeholder="sk-or-v1-..."></div>
+      <div class="field"><label>الموديل</label><select class="input" id="aiModelSel" dir="ltr"><option value="">…</option></select><input type="hidden" name="ai_model" value="${esc(s.ai_model || '')}"></div>
+      <div class="field"><label>أو اكتب اسم الموديل</label><input class="input" id="aiModelCustom" dir="ltr" autocomplete="off" placeholder="provider/model-name"></div>
+      ${F('ai_daily_limit', 'عدد الطلبات المسموحة لكل موظف باليوم (0 = بلا حد)', 'number', 'min="0" max="10000"')}
+      <div class="field"><label>منو يگدر يستعمله</label><select class="input" name="ai_staff"><option value="1" ${s.ai_staff !== '0' ? 'selected' : ''}>كل الموظفين</option><option value="0" ${s.ai_staff === '0' ? 'selected' : ''}>المالك والمدير بس</option></select></div>
+      <div class="field full"><div class="toolbar"><button type="button" class="sm-btn primary" id="aiTest">🤖 تجربة الاتصال</button><a class="sm-btn" href="#/ai">فتح المساعد</a><span class="muted" id="aiTestRes"></span></div><p class="muted" id="aiUsage" style="font-size:12px"></p></div>
+
       <div class="field full set-sec"><h3>🔎 محركات البحث (SEO)</h3><p class="muted">عنوان ووصف الصفحة الرئيسية لكل لغة — يظهر في Google ومعاينة الروابط.</p></div>
       ${['ku', 'ar', 'en'].map((l) => `${F(`seo_title_${l}`, `عنوان الصفحة (${l.toUpperCase()})`)}${F(`seo_description_${l}`, `الوصف (${l.toUpperCase()})`)}`).join('')}
       <div class="field full set-sec"><h3>🧩 أقسام المتجر</h3><p class="muted">أي قسم تطفيه يختفي من القوائم والروابط.</p></div>
@@ -137,6 +146,34 @@
       const f = $('#sf');
       try { const r = await api('/admin/settings/test-telegram', { method: 'POST', body: { telegram_bot_token: f.telegram_bot_token.value, telegram_chat_id: f.telegram_chat_id.value } }); out.textContent = r.ok ? 'وصلت الرسالة ✅ لا تنسى تحفظ الإعدادات' : `فشل: ${tgErr(r.error)}`; }
       catch (err) { out.textContent = err.message; }
+    };
+    // AI model picker: OpenRouter's live list (suggested ones first) or any model name typed in.
+    const AI_ERR = { ai_bad_key: 'مفتاح OpenRouter غلط أو ملغي', ai_no_credit: 'ماكو رصيد بحساب OpenRouter. اشحن من openrouter.ai', ai_bad_model: 'اسم الموديل غلط أو مو متوفر',
+      ai_rate_limited: 'طلبات هواية، جرّب بعد دقيقة', ai_network: 'ما گدرت أوصل لـ OpenRouter، جرّب بعد شوية', ai_no_key: 'اكتب مفتاح OpenRouter أولاً', ai_failed: 'OpenRouter رجّع خطأ، جرّب موديل ثاني' };
+    const aiErr = (err) => AI_ERR[err.code] || err.message;
+    const aiHidden = $('#sf').ai_model; const aiSel = $('#aiModelSel'); const aiCustom = $('#aiModelCustom');
+    const SUGGEST = [/^google\/gemini-[\d.]+-flash/, /^openai\/gpt-[\w.-]*mini/, /^anthropic\/claude-[\w.-]*(haiku|sonnet)/, /^deepseek\/deepseek-(chat|v)/, /^x-ai\/grok-[\w.-]*(fast|mini)/, /^qwen\/qwen[\w.-]*-(plus|max)/];
+    const price = (m) => (m.in || m.out ? `$${m.in}/$${m.out}` : 'free');
+    const optHtml = (m) => `<option value="${esc(m.id)}">${esc(m.name)} — ${price(m)}</option>`;
+    const pickModel = (id) => { aiHidden.value = id; };
+    aiSel.onchange = () => { if (aiSel.value === '__custom') { aiCustom.focus(); return; } aiCustom.value = ''; pickModel(aiSel.value); };
+    aiCustom.oninput = () => { const v = aiCustom.value.trim(); if (v) { aiSel.value = '__custom'; pickModel(v); } else { aiSel.value = ''; pickModel(''); } };
+    api('/admin/ai/models').then((r) => {
+      const items = r.items || []; const cur = aiHidden.value;
+      const sugg = items.filter((m) => SUGGEST.some((rx) => rx.test(m.id)) && !/:free$/.test(m.id)).slice(0, 12);
+      aiSel.innerHTML = `<option value="">تلقائي (openrouter/auto)</option>`
+        + (sugg.length ? `<optgroup label="⭐ مقترحة">${sugg.map(optHtml).join('')}</optgroup>` : '')
+        + `<optgroup label="كل الموديلات (السعر لكل مليون توكن: إدخال/إخراج)">${items.map(optHtml).join('')}</optgroup><option value="__custom">✏️ اسم ثاني…</option>`;
+      if (cur && items.some((m) => m.id === cur)) aiSel.value = cur; else if (cur) { aiSel.value = '__custom'; aiCustom.value = cur; }
+    }).catch(() => {
+      aiSel.innerHTML = `<option value="">تلقائي (openrouter/auto)</option><option value="__custom">✏️ اسم ثاني…</option>`;
+      if (aiHidden.value) { aiSel.value = '__custom'; aiCustom.value = aiHidden.value; }
+    });
+    api('/admin/ai/status').then((st) => { if (st.usage) $('#aiUsage').textContent = `الاستخدام اليوم: ${st.usage.today} · آخر 30 يوم: ${st.usage.month} · الكلفة: $${st.usage.month_cost}`; }).catch(() => {});
+    $('#aiTest').onclick = async () => {
+      const out = $('#aiTestRes'); out.textContent = '…';
+      try { const r = await api('/admin/ai/test', { method: 'POST', body: { key: $('#sf').openrouter_api_key.value, model: aiHidden.value } }); out.textContent = `شغّال ✅ (${r.model}) لا تنسى تحفظ الإعدادات`; }
+      catch (err) { out.textContent = `فشل: ${aiErr(err)}`; }
     };
     $('#tgFind').onclick = async () => {
       const f = $('#sf'); const box = $('#tgChats'); const out = $('#tgTestRes');
