@@ -67,7 +67,7 @@ final class AiService
      * One chat completion. $messages: [['role' => system|user|assistant, 'content' => string], ...]
      * @return array{text:string,model:string,tokens_in:int,tokens_out:int,cost:float}
      */
-    public static function complete(array $messages, int $maxTokens = 1500, ?string $model = null, ?string $key = null, float $temperature = 0.4): array
+    public static function complete(array $messages, int $maxTokens = 1500, ?string $model = null, ?string $key = null, float $temperature = 0.4, bool $allowEmpty = false): array
     {
         $key = $key ?? self::key();
         $model = $model ?? self::model();
@@ -82,7 +82,7 @@ final class AiService
             throw new HttpException($code === 'ai_network' ? 504 : 502, $code);
         }
         $text = trim((string)($j['choices'][0]['message']['content'] ?? ''));
-        if ($text === '') throw new HttpException(502, 'ai_empty');
+        if ($text === '' && !$allowEmpty) throw new HttpException(502, 'ai_empty'); // e.g. a thinking model spent every token on reasoning
         $u = $j['usage'] ?? [];
         return ['text' => $text, 'model' => (string)($j['model'] ?? $model), 'tokens_in' => (int)($u['prompt_tokens'] ?? 0),
             'tokens_out' => (int)($u['completion_tokens'] ?? 0), 'cost' => (float)($u['cost'] ?? 0)];

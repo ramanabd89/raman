@@ -54,7 +54,7 @@ final class AiController extends Controller
         if ($model === '') $model = AiService::model();
         if (!AiService::validModel($model)) throw new HttpException(422, 'ai_bad_model');
         @set_time_limit(100);
-        $r = AiService::complete([['role' => 'user', 'content' => 'Reply with exactly: OK']], 20, $model, $key, 0);
+        $r = AiService::complete([['role' => 'user', 'content' => 'Reply with exactly: OK']], 400, $model, $key, 0, true); // room for models that think first; any answer proves key + credit work
         AiService::log($this->uid(), 'test', $r);
         return ['ok' => true, 'model' => $r['model'], 'reply' => mb_substr($r['text'], 0, 60), 'cost' => $r['cost']];
     }

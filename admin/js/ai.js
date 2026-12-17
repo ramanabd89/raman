@@ -46,6 +46,7 @@
   WORDS['ما گدرت أوصل لـ OpenRouter، جرّب بعد شوية'] = ["Couldn't reach OpenRouter, try again shortly", 'نەگەیشتم بە OpenRouter، کەمێکی تر هەوڵ بدەرەوە'];
   WORDS['الموديل رجّع خطأ، جرّب مرة ثانية أو بدّل الموديل'] = ['The model returned an error, try again or switch models', 'مۆدێلەکە هەڵەی گەڕاندەوە، دووبارە هەوڵ بدە یان مۆدێل بگۆڕە'];
   WORDS['الموديل ما رجّع جواب، جرّب مرة ثانية'] = ['The model gave no answer, try again', 'مۆدێلەکە وەڵامی نەدایەوە، دووبارە هەوڵ بدەرەوە'];
+  WORDS['الموديلات المجانية عليها ضغط وحد يومي. اختار موديل مدفوع رخيص واشحن رصيد قليل'] = ['Free models are busy and have a daily cap. Pick a cheap paid model and add a little credit', 'مۆدێلە بەخۆڕاییەکان قەرەباڵغن و سنووری ڕۆژانەیان هەیە. مۆدێلێکی پارەدار و هەرزان هەڵبژێرە و کەمێک باڵانس پڕ بکەرەوە'];
   WORDS['خلصت طلباتك لليوم'] = ["You've used today's requests", 'داواکارییەکانی ئەمڕۆت تەواو بوون'];
   const errText = (err) => (ERR[err.code] ? t(ERR[err.code]) : err.message);
 
