@@ -149,7 +149,7 @@
     };
     // AI model picker: OpenRouter's live list (suggested ones first) or any model name typed in.
     const AI_ERR = { ai_bad_key: 'مفتاح OpenRouter غلط أو ملغي', ai_no_credit: 'ماكو رصيد بحساب OpenRouter. اشحن من openrouter.ai', ai_bad_model: 'اسم الموديل غلط أو مو متوفر',
-      ai_rate_limited: 'طلبات هواية، جرّب بعد دقيقة', ai_network: 'ما گدرت أوصل لـ OpenRouter، جرّب بعد شوية', ai_no_key: 'اكتب مفتاح OpenRouter أولاً', ai_failed: 'OpenRouter رجّع خطأ، جرّب موديل ثاني' };
+      ai_rate_limited: 'طلبات هواية، جرّب بعد دقيقة', ai_network: 'ما گدرت أوصل لـ OpenRouter، جرّب بعد شوية', ai_no_key: 'خانة المفتاح فارغة، الصق المفتاح اللي نسخته', ai_failed: 'OpenRouter رجّع خطأ، جرّب موديل ثاني' };
     const aiErr = (err) => AI_ERR[err.code] || err.message;
     const aiHidden = $('#sf').ai_model; const aiSel = $('#aiModelSel'); const aiCustom = $('#aiModelCustom');
     const SUGGEST = [/^google\/gemini-[\d.]+-flash/, /^openai\/gpt-[\w.-]*mini/, /^anthropic\/claude-[\w.-]*(haiku|sonnet)/, /^deepseek\/deepseek-(chat|v)/, /^x-ai\/grok-[\w.-]*(fast|mini)/, /^qwen\/qwen[\w.-]*-(plus|max)/];
