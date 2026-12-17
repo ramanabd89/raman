@@ -35,7 +35,7 @@
   const t = (ar) => (L >= 0 && WORDS[ar] ? WORDS[ar][L] : ar);
   const ERR = {
     ai_disabled: 'المساعد مطفأ', ai_not_allowed: 'المساعد مسموح بس للمالك والمدير.', ai_bad_key: 'مفتاح OpenRouter غلط أو ملغي',
-    ai_no_credit: 'ماكو رصيد بحساب OpenRouter. اشحن من openrouter.ai', ai_bad_model: 'اسم الموديل غلط أو مو متوفر', ai_rate_limited: 'طلبات هواية، جرّب بعد دقيقة',
+    ai_no_credit: 'ماكو رصيد بحساب OpenRouter. اشحن من openrouter.ai', ai_bad_model: 'اسم الموديل غلط أو مو متوفر', ai_free_busy: 'الموديلات المجانية عليها ضغط وحد يومي. اختار موديل مدفوع رخيص واشحن رصيد قليل', ai_rate_limited: 'طلبات هواية، جرّب بعد دقيقة',
     ai_network: 'ما گدرت أوصل لـ OpenRouter، جرّب بعد شوية', ai_failed: 'الموديل رجّع خطأ، جرّب مرة ثانية أو بدّل الموديل', ai_empty: 'الموديل ما رجّع جواب، جرّب مرة ثانية',
     ai_daily_limit: 'خلصت طلباتك لليوم', ai_pick_two: 'اختار موبايلين على الأقل', ai_too_many: 'أقصى شي 5',
   };

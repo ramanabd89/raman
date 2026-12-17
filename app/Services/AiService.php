@@ -52,13 +52,13 @@ final class AiService
     }
 
     /** OpenRouter's answer to an error → our code. */
-    private static function errorCode(int $status, string $body): string
+    private static function errorCode(int $status, string $body, string $model = ''): string
     {
         $msg = strtolower((string)(json_decode($body, true)['error']['message'] ?? $body));
         if ($status === 0) return 'ai_network';
         if ($status === 401 || $status === 403 && str_contains($msg, 'key')) return 'ai_bad_key';
         if ($status === 402 || str_contains($msg, 'credit')) return 'ai_no_credit';
-        if ($status === 429) return 'ai_rate_limited';
+        if ($status === 429) return str_ends_with($model, ':free') ? 'ai_free_busy' : 'ai_rate_limited'; // free models are throttled hard by OpenRouter
         if (($status === 400 || $status === 404) && (str_contains($msg, 'model') || str_contains($msg, 'endpoint'))) return 'ai_bad_model';
         return 'ai_failed';
     }
@@ -77,7 +77,7 @@ final class AiService
         [$st, $res] = HttpClient::post(self::base() . '/chat/completions', self::headers($key), $body, 90);
         $j = json_decode($res, true);
         if ($st < 200 || $st >= 300 || !is_array($j) || isset($j['error'])) {
-            $code = self::errorCode($st >= 200 && $st < 300 ? (int)($j['error']['code'] ?? 500) : $st, $res);
+            $code = self::errorCode($st >= 200 && $st < 300 ? (int)($j['error']['code'] ?? 500) : $st, $res, $model);
             error_log('[RamanPhone] OpenRouter ' . $st . ': ' . substr(is_array($j) ? json_encode($j['error'] ?? $j) : $res, 0, 300));
             throw new HttpException($code === 'ai_network' ? 504 : 502, $code);
         }
