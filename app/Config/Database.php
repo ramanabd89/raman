@@ -17,6 +17,15 @@ final class Database
         return self::$pdo;
     }
 
+    /** Drop the connection so the next query opens a fresh one (after MySQL closed an idle link). */
+    public static function reset(): void { self::$pdo = null; }
+
+    /** True while a transaction is open on the current link (a lost link reads as not in one). */
+    public static function inTransactionSafe(): bool
+    {
+        try { return self::$pdo !== null && self::$pdo->inTransaction(); } catch (\Throwable) { return false; }
+    }
+
     public static function connect(string $dsn, string $user, string $pass): PDO
     {
         $pdo = new PDO($dsn, $user, $pass, [

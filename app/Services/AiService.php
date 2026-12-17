@@ -74,7 +74,10 @@ final class AiService
         if ($key === '') throw new HttpException(503, 'ai_disabled');
         $body = json_encode(['model' => $model, 'messages' => $messages, 'max_tokens' => $maxTokens, 'temperature' => $temperature, 'usage' => ['include' => true]],
             JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        $t0 = microtime(true);
         [$st, $res] = HttpClient::post(self::base() . '/chat/completions', self::headers($key), $body, 90);
+        // a slow answer can outlive MySQL's idle timeout: start a fresh link for the writes that follow
+        if (microtime(true) - $t0 > 10 && !\App\Config\Database::inTransactionSafe()) \App\Config\Database::reset();
         $j = json_decode($res, true);
         if ($st < 200 || $st >= 300 || !is_array($j) || isset($j['error'])) {
             $code = self::errorCode($st >= 200 && $st < 300 ? (int)($j['error']['code'] ?? 500) : $st, $res, $model);

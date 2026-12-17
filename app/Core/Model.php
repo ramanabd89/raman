@@ -13,8 +13,18 @@ abstract class Model
 
     public static function q(string $sql, array $p = []): PDOStatement
     {
-        $st = self::db()->prepare($sql);
-        $st->execute(array_values($p));
+        try {
+            $st = self::db()->prepare($sql);
+            $st->execute(array_values($p));
+        } catch (\PDOException $e) {
+            // MySQL closes links left idle during a long outside call (e.g. a slow AI answer): reconnect once, never inside a transaction
+            $code = (int)($e->errorInfo[1] ?? 0);
+            if (!in_array($code, [2006, 2013], true) && !str_contains($e->getMessage(), 'gone away')) throw $e;
+            if (Database::inTransactionSafe()) throw $e;
+            Database::reset();
+            $st = self::db()->prepare($sql);
+            $st->execute(array_values($p));
+        }
         return $st;
     }
 
