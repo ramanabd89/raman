@@ -268,8 +268,8 @@
     modal(`${ICON.sim} ${t('سيم كارت')}`, `<div class="field"><label>${t('الشركة')}</label>${chips('carrier', carriers, '')}</div>
       <div class="fgrid">
         <div class="field"><label>${t('رقم السيم')}</label><input class="input num" name="sim_number" dir="ltr" inputmode="tel" placeholder="07XXXXXXXXX" autocomplete="off"></div>
-        <div class="field"><label>${t('سيريال السيم')} (ICCID)</label><input class="input num" name="serial" dir="ltr" autocomplete="off" placeholder="8996…"></div>
-        <div class="field"><label>${t('رقم موبايل المشتري')}</label><input class="input num" name="buyer_phone" dir="ltr" inputmode="tel" placeholder="07XXXXXXXXX">
+        <div class="field"><label>${t('سيريال السيم')} (ICCID) <span class="muted">(${t('اختياري')})</span></label><input class="input num" name="serial" dir="ltr" autocomplete="off" placeholder="8996…"></div>
+        <div class="field"><label>${t('رقم موبايل المشتري')} <span class="muted">(${t('اختياري')})</span></label><input class="input num" name="buyer_phone" dir="ltr" inputmode="tel" placeholder="07XXXXXXXXX">
           <label class="pos-check"><input type="checkbox" name="same"> ${t('نفس رقم السيم')}</label></div>
         <div class="field"><label>${t('اسم المشتري')} <span class="muted">(${t('اختياري')})</span></label><input class="input" name="buyer_name" maxlength="80"></div>
         <div class="field"><label>${t('نوع المستمسك')}</label><select class="input" name="id_type"><option value="">—</option>${opt(ID_TYPES)}</select></div>
@@ -294,13 +294,14 @@
         const buyer = mobile(f('buyer_phone').value);
         if (!carrier) return toast(t('اختر الشركة'));
         if (simNo.length < 7) return toast(t('اكتب رقم السيم'));
-        if (serial.length < 6) return toast(t('اكتب سيريال السيم'));
-        if (!/^07\d{9}$/.test(buyer)) return toast(t('رقم المشتري غير صحيح'));
-        if (basket.some((x) => x.sim && (x.sim.sim_number === simNo || x.sim.serial === serial))) return toast(t('هذا السيم بالسلة'));
+        // serial and buyer's phone are optional, but checked when filled in
+        if (serial && serial.length < 6) return toast(t('اكتب سيريال السيم'));
+        if (buyer && !/^07\d{9}$/.test(buyer)) return toast(t('رقم المشتري غير صحيح'));
+        if (basket.some((x) => x.sim && (x.sim.sim_number === simNo || (serial && x.sim.serial === serial)))) return toast(t('هذا السيم بالسلة'));
         const r = readMoney(m); if (r.err) return toast(r.err);
         const sim = { carrier, sim_number: simNo, serial, buyer_phone: buyer, buyer_name: f('buyer_name').value.trim(), id_type: f('id_type').value, id_number: f('id_number').value.trim(),
           line_type: f('line_type').value, package: f('package').value.trim(), credit: num(f('credit').value), registered: f('registered').checked, vip: f('vip').checked, note: f('note').value.trim() };
-        basket.push({ key: `s${serial}`, kind: 'sim', name: `${t('سيم كارت')} ${carrier} ${simNo}`, label: `${t('السيريال')} ${serial}`, price: r.price, cost: r.cost, qty: 1, sim });
+        basket.push({ key: `s${simNo}`, kind: 'sim', name: `${t('سيم كارت')} ${carrier} ${simNo}`, label: serial ? `${t('السيريال')} ${serial}` : '', price: r.price, cost: r.cost, qty: 1, sim });
         close(); drawBasket();
       };
     });
@@ -439,8 +440,8 @@
           <td class="num muted">${esc(localTime(s.created_at))}</td>
           <td><b>${esc(s.carrier)}</b>${s.vip ? ' ⭐' : ''}<div class="muted">${t(LINE_TYPES[s.line_type] || '')}${s.package ? ` · <span data-raw>${esc(s.package)}</span>` : ''}</div></td>
           <td class="num" dir="ltr"><b>${esc(s.sim_number)}</b>${s.credit ? `<div class="muted">${t('رصيد مشحون بالسيم')}: ${fmt(s.credit)}</div>` : ''}</td>
-          <td class="num" dir="ltr" style="font-size:12px">${esc(s.serial)}</td>
-          <td><span data-raw>${esc(s.buyer_name || '')}</span><div class="num" dir="ltr">${esc(s.buyer_phone)}</div>${s.id_number ? `<div class="muted">${t(ID_TYPES[s.id_type] || 'غيرها')}: <span class="num" data-raw>${esc(s.id_number)}</span></div>` : ''}${s.note ? `<div class="muted" data-raw>${esc(s.note)}</div>` : ''}</td>
+          <td class="num" dir="ltr" style="font-size:12px">${esc(s.serial || '—')}</td>
+          <td><span data-raw>${esc(s.buyer_name || '')}</span>${s.buyer_phone ? `<div class="num" dir="ltr">${esc(s.buyer_phone)}</div>` : ''}${s.id_number ? `<div class="muted">${t(ID_TYPES[s.id_type] || 'غيرها')}: <span class="num" data-raw>${esc(s.id_number)}</span></div>` : ''}${s.note ? `<div class="muted" data-raw>${esc(s.note)}</div>` : ''}</td>
           <td class="num"><b>${fmt(s.price)}</b></td>
           <td class="num">${fmt(s.price - s.cost)}</td>
           ${r.all ? `<td>${esc(s.seller_name || '—')}</td>` : ''}

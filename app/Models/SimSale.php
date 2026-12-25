@@ -55,12 +55,13 @@ final class SimSale extends Model
         $bad = [];
         $carrier = tostr($in['carrier'] ?? '', 40);
         $number = self::lineNumber($in['sim_number'] ?? '');
-        $serial = self::serial($in['serial'] ?? '');
-        $buyer = norm_phone($in['buyer_phone'] ?? '');
+        // the serial (ICCID) and the buyer's phone are optional; when given they must be valid
+        $rawSerial = trim(tostr($in['serial'] ?? '', 40)); $serial = self::serial($rawSerial);
+        $rawBuyer = trim((string)($in['buyer_phone'] ?? '')); $buyer = $rawBuyer !== '' ? norm_phone($rawBuyer) : '';
         if ($carrier === '') $bad[] = 'carrier';
         if ($number === '') $bad[] = 'sim_number';
-        if ($serial === '') $bad[] = 'serial';
-        if (!is_valid_phone($buyer)) $bad[] = 'buyer_phone';
+        if ($rawSerial !== '' && $serial === '') $bad[] = 'serial';
+        if ($buyer !== '' && !is_valid_phone($buyer)) $bad[] = 'buyer_phone';
         if ($bad) throw new HttpException(422, 'invalid_input', ['fields' => $bad]);
         return [
             'carrier' => $carrier, 'sim_number' => $number, 'serial' => $serial, 'buyer_phone' => $buyer,
@@ -81,11 +82,11 @@ final class SimSale extends Model
     {
         $nums = []; $serials = [];
         foreach ($sims as $s) {
-            if (isset($nums[$s['sim_number']]) || isset($serials[$s['serial']])) throw new HttpException(409, 'sim_already_sold', ['detail' => $s['sim_number']]);
-            $nums[$s['sim_number']] = true; $serials[$s['serial']] = true;
+            if (isset($nums[$s['sim_number']]) || ($s['serial'] !== '' && isset($serials[$s['serial']]))) throw new HttpException(409, 'sim_already_sold', ['detail' => $s['sim_number']]);
+            $nums[$s['sim_number']] = true; if ($s['serial'] !== '') $serials[$s['serial']] = true; // no serial: only the number is checked
         }
         if (!$sims) return;
-        $n = array_keys($nums); $sr = array_keys($serials);
+        $n = array_keys($nums); $sr = array_keys($serials) ?: ['-']; // '-' is never a stored serial (an empty list is not valid SQL)
         $hit = self::one("SELECT sim_number, serial, created_at FROM sim_sales WHERE status = 'sold' AND (sim_number IN (" . self::marks($n) . ') OR serial IN (' . self::marks($sr) . ')) LIMIT 1 FOR UPDATE', array_merge($n, $sr));
         if ($hit) throw new HttpException(409, 'sim_already_sold', ['detail' => isset($nums[$hit['sim_number']]) ? $hit['sim_number'] : $hit['serial']]);
     }
@@ -110,8 +111,8 @@ final class SimSale extends Model
         if (array_key_exists('id_number', $in)) { $set[] = 'id_number = ?'; $p[] = tostr($in['id_number'], 40) ?: null; }
         if (array_key_exists('note', $in)) { $set[] = 'note = ?'; $p[] = tostr($in['note'], 300) ?: null; }
         if (array_key_exists('buyer_phone', $in)) {
-            $b = norm_phone($in['buyer_phone']);
-            if (!is_valid_phone($b)) throw new HttpException(422, 'invalid_input', ['fields' => ['buyer_phone']]);
+            $b = trim((string)$in['buyer_phone']) !== '' ? norm_phone($in['buyer_phone']) : ''; // optional: empty clears it
+            if ($b !== '' && !is_valid_phone($b)) throw new HttpException(422, 'invalid_input', ['fields' => ['buyer_phone']]);
             $set[] = 'buyer_phone = ?'; $p[] = $b;
         }
         if ($set) { $p[] = $id; self::run('UPDATE sim_sales SET ' . implode(', ', $set) . ' WHERE id = ?', $p); }
