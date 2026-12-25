@@ -26,8 +26,12 @@
 
   function viewQuick(next) {
     const nextQ = next ? `?next=${encodeURIComponent(next)}` : '';
+    // on the way to checkout: the basket stays in sight, and one line says why we text a code
+    const toCheckout = next === 'checkout' && RP.cartCount && RP.cartCount() > 0;
     app.innerHTML = `<div class="container"><form class="card form-card" id="qForm">
       <div class="auth-title"><div class="logo"><span>${esc(S.settings.store_name || '')}</span><span class="dot"></span></div><p>${T('quickTitle')}</p></div>
+      ${toCheckout ? `<a class="quick-cart" href="${U()}cart">${I.basket}<span><b class="num">${RP.cartCount()}</b> ${T('pcs')}</span>${money(RP.cartTotal())}</a>
+        <p class="quick-why">${I.shield}<span>${esc(T('verifyWhy'))}</span></p>` : ''}
       <div id="qErr"></div>
       <div class="field"><label>${T('phone')}</label><input class="input num" name="phone" type="tel" required placeholder="07xx xxx xxxx" autocomplete="tel" style="text-align:start"></div>
       <button class="btn btn-primary btn-block" type="submit">${T('sendCode')}</button>

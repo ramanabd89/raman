@@ -38,7 +38,7 @@ final class SeoController extends Controller
         $parts = array_values(array_filter(explode('/', trim($path, '/')), fn($x) => $x !== ''));
         $first = $parts[0] ?? '';
 
-        if ($path === '/') { header('Vary: Cookie, Accept-Language'); header('Cache-Control: private, no-cache'); Response::redirect(Url::base() . Lang::current() . '/'); }
+        if ($path === '/') { header('Vary: Cookie, Accept-Language'); header('Cache-Control: private, no-cache'); Response::redirect(Url::base() . Lang::current() . '/#pick'); } // #pick: the bare address asks the visitor's language once
         if ($path === '/manifest.webmanifest' || $path === '/manifest.json') $this->manifest();
         if ($path === '/robots.txt') $this->robots();
         if ($path === '/sitemap.xml') $this->sitemap();

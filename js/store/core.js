@@ -73,7 +73,9 @@
   const urlLang = meta('rp-lang');
   const S = {
     lang: LANGS.includes(urlLang) ? urlLang : (store.get('lang', null) || detectLang()),
-    langChosen: !!store.get('lang', null) || new URLSearchParams(location.search).has('lang'),
+    // a link that already names the language (from Google, WhatsApp, an ad) opens straight in it; only the bare address
+    // (redirected to /xx/#pick) asks a first-time visitor to choose
+    langChosen: !!store.get('lang', null) || new URLSearchParams(location.search).has('lang') || (LANGS.includes(urlLang) && location.hash !== '#pick'),
     user: store.get('user', null),
     wish: store.get('wish', []),
     cart: store.get('cart', []),

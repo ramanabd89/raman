@@ -28,7 +28,11 @@ final class Product extends Model
         if (empty($p['is_used'])) { $p['condition_grade'] = null; $p['battery_health'] = null; $p['used_warranty_days'] = 0; }
         $p['has_variants'] = ($p['variant_count'] ?? 0) > 0;
         if (!$p['slug']) $p['slug'] = self::slugFor($p);
-        if (!$admin) unset($p['cost_price'], $p['search_text'], $p['bundle_ids'], $p['usd_priced'], $p['price_usd'], $p['old_price_usd']);
+        if (!$admin) {
+            unset($p['cost_price'], $p['search_text'], $p['bundle_ids'], $p['usd_priced'], $p['price_usd'], $p['old_price_usd'], $p['created_by']); // created_by: a staff account id
+            // a used phone's full IMEI stays private (it can be cloned or reported stolen); the last 4 let a buyer match the box
+            $p['imei'] = !empty($p['imei']) ? '••••' . substr((string)$p['imei'], -4) : null;
+        }
         return $p;
     }
     /** List/grid output: same as out() without the heavy text fields. */

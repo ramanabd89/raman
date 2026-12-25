@@ -3,6 +3,8 @@
   'use strict';
   const RP = window.RP;
   const { I, S, BASE, store, $, esc, T, L, money, safeUrl, img, U, pkey, here, go, api, setAuth, usedOn, accOn, usedBadge } = RP;
+  // a link to the shop's own page, not the bare site address left in the settings ("https://instagram.com/")
+  const social = (u) => (/^https:\/\/[^/]+\/[^/?#]+/i.test(String(u || '')) ? String(u) : '');
 
   function applyLang() {
     const d = I18N[S.lang] || I18N.ku;
@@ -75,9 +77,9 @@
         <div class="socials-lbl">${T('followUs')}</div>
         <div class="socials">
           ${s.whatsapp ? `<a href="https://wa.me/${esc(String(s.whatsapp).replace(/\D/g, ''))}" target="_blank" rel="noopener" style="color:#25D366">${I.whatsapp}</a>` : ''}
-          ${safeUrl(s.instagram) ? `<a href="${esc(s.instagram)}" target="_blank" rel="noopener" style="color:#E1306C">${I.instagram}</a>` : ''}
-          ${safeUrl(s.facebook) ? `<a href="${esc(s.facebook)}" target="_blank" rel="noopener" style="color:#1877F2">${I.facebook}</a>` : ''}
-          ${safeUrl(s.tiktok) ? `<a href="${esc(s.tiktok)}" target="_blank" rel="noopener" style="color:#111">${I.tiktok}</a>` : ''}
+          ${social(s.instagram) ? `<a href="${esc(s.instagram)}" target="_blank" rel="noopener" style="color:#E1306C">${I.instagram}</a>` : ''}
+          ${social(s.facebook) ? `<a href="${esc(s.facebook)}" target="_blank" rel="noopener" style="color:#1877F2">${I.facebook}</a>` : ''}
+          ${social(s.tiktok) ? `<a href="${esc(s.tiktok)}" target="_blank" rel="noopener" style="color:#111">${I.tiktok}</a>` : ''}
         </div>
         ${u ? `<button class="btn btn-danger btn-block" data-logout>${I.logout}${T('logout')}</button>` : ''}
       </div>`;

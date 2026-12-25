@@ -123,8 +123,11 @@
     store.del('token');
     if (!S.langChosen) {
       const before = S.lang; await askLanguage(); RP.applyLang();
-      if (S.lang !== before) history.replaceState(null, '', U(here()));
-    } else store.set('lang', S.lang);
+      history.replaceState(null, '', S.lang !== before ? U(here()) : location.pathname + location.search);
+    } else {
+      store.set('lang', S.lang);
+      if (location.hash === '#pick') history.replaceState(null, '', location.pathname + location.search);
+    }
     RP.renderMenu();
     RP.renderWhatsApp();
     window.addEventListener('popstate', route);

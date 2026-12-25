@@ -51,7 +51,9 @@ final class SeoService
     {
         $lang = Lang::current();
         $canonical = self::pageUrl($lang, $this->path);
-        $img = self::imageUrl($this->image) ?? self::imageUrl(self::defaultImage());
+        // WhatsApp, Facebook and Telegram show no preview for an SVG: a photo, else the banner, else the shop icon
+        $shareable = fn($i) => $i && preg_match('/\.(jpe?g|png|webp|gif)(\?.*)?$/i', (string)$i) ? $i : null;
+        $img = self::imageUrl($shareable($this->image)) ?? self::imageUrl($shareable(self::defaultImage())) ?? self::imageUrl('img/icon-512.png');
         $t = [];
         $t[] = '<title>' . e($this->title) . '</title>';
         $t[] = '<meta name="description" content="' . e(mb_substr($this->description, 0, 300)) . '">';
