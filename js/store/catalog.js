@@ -295,6 +295,7 @@
   }
 
   async function viewSearch(q) {
+    try { sessionStorage.setItem('rp_q', q); } catch { /* private mode */ }
     app.innerHTML = `${pageHead(esc(T('resultsFor', { x: q })))}
       <div class="container" style="padding-top:16px">${filterRow()}<div id="grid">${gridSkeleton()}</div></div>`;
     bindFilters({ q });

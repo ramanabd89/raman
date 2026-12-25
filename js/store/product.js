@@ -1,6 +1,33 @@
 /* Product detail page, used phone inspection card, customer reviews, and phone comparison. */
 (() => {
   'use strict';
+  /** "iPhone 13 Pro Max" / "آيفون ١٣ برو ماكس" / "13promax" → "iphone 13 pro max" */
+  const normModel = (t) => String(t || '').toLowerCase()
+    .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
+    .replace(/(آيفون|ايفون|أيفون|ئایفۆن|ایفون)/g, ' iphone ').replace(/(برو|پرۆ)/g, ' pro ').replace(/(ماكس|ماکس)/g, ' max ')
+    .replace(/(بلس|پلەس|پلس)/g, ' plus ').replace(/(الترا|ئەلترا)/g, ' ultra ').replace(/(ميني|مینی)/g, ' mini ')
+    .replace(/(سامسونج|سامسونگ|سامسۆنگ|سامسونك|جالكسي|گالاکسی|كالكسي)/g, ' galaxy ')
+    .replace(/promax/g, 'pro max').replace(/[^a-z0-9\u0600-\u06FF]+/g, ' ').replace(/(\d)([a-z])/g, '$1 $2').replace(/([a-z])(\d)/g, '$1 $2')
+    .replace(/\s+/g, ' ').trim();
+  const MODS = ['pro', 'max', 'plus', 'mini', 'ultra', 'air', 'fe', 'lite', 'e'];
+  /** the option for the phone the customer searched ("13 pro max" → the iPhone 13 Pro Max cover): same number, same Pro/Max/Plus words */
+  function modelFromSearch(variants) {
+    if (variants.length < 2) return null;
+    let q = ''; try { q = sessionStorage.getItem('rp_q') || ''; } catch { return null; }
+    const qt = normModel(q).split(' ').filter(Boolean);
+    const nums = qt.filter((t) => /^[a-z]?\d+$/.test(t));
+    if (!nums.length) return null;
+    let best = null; let bestScore = 0;
+    for (const v of variants) {
+      const lt = normModel(v.label).split(' ');
+      if (!nums.every((n) => lt.includes(n))) continue;
+      const qMods = qt.filter((t) => MODS.includes(t)); const lMods = lt.filter((t) => MODS.includes(t));
+      if (qMods.some((x) => !lMods.includes(x))) continue;
+      const score = qt.filter((t) => lt.includes(t)).length * 10 - lMods.filter((x) => !qMods.includes(x)).length;
+      if (score > bestScore) { bestScore = score; best = v; }
+    }
+    return best;
+  }
   const RP = window.RP;
   const { I, S, BASE, store, $, app, productCache, esc, T, L, bidiName, stars, fmt, money, safeUrl, img, U, pkey, go, csrfHeaders, api, errMsg, toast, openSheet, pageHead, trustStrip } = RP;
 
@@ -31,7 +58,8 @@
     const vidFile = /\.(mp4|webm)(\?|$)/i.test(vid);
     const pr = data.proof || {};
     const variants = p.variants || [];
-    let variant = variants.find((v) => v.stock > 0) || variants[0] || null;
+    const searched = modelFromSearch(variants);
+    let variant = searched || variants.find((v) => v.stock > 0) || variants[0] || null;
     const gallery = [p.image, ...(p.images || [])].filter(Boolean);
     let qty = 1;
     app.innerHTML = `${pageHead(esc(L(p, 'name')).slice(0, 40))}
@@ -53,7 +81,7 @@
             <div class="prices" id="pdPrice"></div>
             ${p.is_used ? inspectionCard(p) : ''}
             <div class="deliv-line">${I.truck}<span>${T('deliveryLine')}${Number(S.settings.free_delivery_over) ? ` · ${esc(T('freeOverLine', { x: `${fmt(S.settings.free_delivery_over)} ${T('currency')}` }))}` : ''}</span></div>
-            ${variants.length ? `<div class="variant-lbl">${T('chooseOption')}</div><div class="variants">${[...variants].sort((a, b) => b.price - a.price).map((v) => `<button class="variant ${v.stock <= 0 ? 'oos' : ''}" data-variant="${v.id}">${esc(v.label)}<small class="num">${fmt(v.price)}</small></button>`).join('')}</div>` : ''}
+            ${variants.length ? `<div class="variant-lbl">${T('chooseOption')}</div><div class="variants">${[...variants].sort((a, b) => (b === searched) - (a === searched) || b.price - a.price).map((v) => `<button class="variant ${v.stock <= 0 ? 'oos' : ''}" data-variant="${v.id}">${esc(v.label)}<small class="num">${fmt(v.price)}</small></button>`).join('')}</div>` : ''}
             <div class="stock" id="pdStock"></div>
             ${pr.viewers >= 2 || pr.sold30 >= 3 ? `<div class="pd-live">${pr.viewers >= 2 ? `<span><i class="dot-live"></i>${esc(T('viewersNow', { x: pr.viewers }))}</span>` : ''}${pr.sold30 >= 3 ? `<span>${I.fire}${esc(T('soldMonth', { x: pr.sold30 }))}</span>` : ''}</div>` : ''}
             ${p.attrs && p.attrs.os && S.settings.proof_enabled === '1' ? `<div class="proof"><b>${I.shield}${T('proofTitle')}</b><ul>

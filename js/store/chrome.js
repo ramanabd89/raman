@@ -123,7 +123,7 @@
     });
   }
 
-  function addRecent(q) { q = String(q || '').trim().slice(0, 60); if (!q) return; store.set('recent_q', [q, ...store.get('recent_q', []).filter((x) => x.toLowerCase() !== q.toLowerCase())].slice(0, 5)); }
+  function addRecent(q) { q = String(q || '').trim().slice(0, 60); if (!q) return; try { sessionStorage.setItem('rp_q', q); } catch { /* private mode */ } store.set('recent_q', [q, ...store.get('recent_q', []).filter((x) => x.toLowerCase() !== q.toLowerCase())].slice(0, 5)); }
   function drawRecent() {
     const box = $('#recentBox'); if (!box) return;
     const list = store.get('recent_q', []);

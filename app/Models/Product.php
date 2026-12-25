@@ -381,7 +381,7 @@ final class Product extends Model
         $code = strtoupper(preg_replace('/[^A-Za-z0-9\- \/]/', '', tostr($b['model_code'] ?? '', 60)));
         $v['model_code'] = trim($code) !== '' ? trim($code) : null;
         $v['compatible_models'] = [];
-        foreach (array_slice(is_array($b['compatible_models'] ?? null) ? $b['compatible_models'] : [], 0, 40) as $m) {
+        foreach (array_slice(is_array($b['compatible_models'] ?? null) ? $b['compatible_models'] : [], 0, 60) as $m) {
             $m = trim(preg_replace('/\s+/u', ' ', tostr($m, 120)));
             if ($m !== '' && !in_array(mb_strtolower($m), array_map('mb_strtolower', $v['compatible_models']), true)) $v['compatible_models'][] = $m;
         }
@@ -395,7 +395,7 @@ final class Product extends Model
             $v['price'] = self::toIqd($v['price_usd']) ?: 0; $v['old_price'] = self::toIqd($v['old_price_usd']);
         } else { $v['price_usd'] = null; $v['old_price_usd'] = null; }
         $v['variants'] = [];
-        foreach (array_slice(is_array($b['variants'] ?? null) ? $b['variants'] : [], 0, 30) as $i => $x) {
+        foreach (array_slice(is_array($b['variants'] ?? null) ? $b['variants'] : [], 0, 60) as $i => $x) {
             $pu = $v['usd_priced'] ? ($usd($x['price'] ?? 0) ?: null) : null;
             $opu = $v['usd_priced'] ? ($usd($x['old_price'] ?? 0) ?: null) : null;
             if (!is_array($x)) throw new HttpException(422, 'invalid_input', ['fields' => ['variants']]);

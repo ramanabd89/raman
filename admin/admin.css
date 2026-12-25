@@ -133,6 +133,28 @@ html[dir="ltr"] .adm-side { border-left: 0; }
 .used-fields[hidden] { display: none; }
 .used-fields textarea { min-height: 54px; resize: vertical; }
 .compat-box[hidden] { display: none; }
+/* covers / screen protectors: stock per phone model */
+.field[hidden], #modelPanel[hidden] { display: none !important; }
+.bymodel-box { background: #FFF7ED; border: 1.5px dashed #FDBA74; border-radius: 14px; padding: 10px 12px; }
+.mgrid-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.mgrid { border-collapse: separate; border-spacing: 4px; direction: ltr; }
+.mgrid th { font-size: 11px; color: var(--muted, #6B7280); font-weight: 700; padding: 0 2px; white-space: nowrap; }
+.mgrid tbody th { font-size: 13px; color: inherit; }
+.mchip { display: inline-flex; align-items: center; gap: 5px; min-width: 64px; justify-content: center; height: 32px; padding: 0 8px; border-radius: 9px; border: 1.5px solid var(--line, #E5E7EB); background: #fff; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.mchip:hover { border-color: #FB923C; }
+.mchip.on { background: #F97316; border-color: #F97316; color: #fff; }
+.mchip b { background: rgba(255,255,255,.28); border-radius: 6px; padding: 0 5px; font-size: 11px; }
+.m-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
+.m-tools .input { flex: 1 1 200px; min-width: 0; }
+.m-rows td:first-child { white-space: nowrap; }
+.m-rows input { max-width: 110px; }
+.m-total { margin-top: 6px; font-size: 13px; }
+.vchips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; max-width: 360px; }
+.vchip { display: inline-flex; align-items: center; gap: 4px; background: #F2F3F6; border-radius: 7px; padding: 1px 4px 1px 7px; font-size: 11.5px; font-weight: 600; }
+.vchip b { background: #fff; border-radius: 5px; padding: 0 5px; }
+.vchip.out { color: var(--red, #DC2626); }
+.vchip.hit { background: #FFEDD5; color: #9A3412; outline: 1.5px solid #FB923C; }
+.vchip.more { padding: 1px 7px; color: var(--muted, #6B7280); }
 .tag-input { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 .tag-input .tg { display: inline-flex; align-items: center; gap: 4px; background: var(--blue-soft, #EAF0FE); color: var(--blue, #4C7CF0); border-radius: 999px; padding: 3px 4px 3px 10px; font-size: 13px; font-weight: 600; }
 .tag-input .tg button { width: 20px; height: 20px; border-radius: 50%; border: 0; background: rgba(0,0,0,.08); cursor: pointer; line-height: 1; }

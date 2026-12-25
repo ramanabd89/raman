@@ -9,6 +9,35 @@
   const catOptions = (sel, allowTopOnly = false) => state.catsCache.filter((c) => !allowTopOnly || !c.parent_id)
     .map((c) => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(c.parent_id ? '— ' + catName(c.id) : c.name_ku)}</option>`).join('');
 
+  // ---- covers / screen protectors: stock per phone model ----
+  // the iPhone grid: generation → [regular, small/large/thin, Pro, Pro Max]
+  const IPHONE_GENS = [['11', ['11', null, '11 Pro', '11 Pro Max']], ['12', ['12', '12 mini', '12 Pro', '12 Pro Max']], ['13', ['13', '13 mini', '13 Pro', '13 Pro Max']],
+    ['14', ['14', '14 Plus', '14 Pro', '14 Pro Max']], ['15', ['15', '15 Plus', '15 Pro', '15 Pro Max']], ['16', ['16', '16 Plus', '16 Pro', '16 Pro Max']], ['17', ['17', 'Air', '17 Pro', '17 Pro Max']]];
+  const COVER_RE = /كفر|كڤر|کەڤەر|cover|case|غلاف|غطاء|جراب|بەرگ|قاب|protect|حماية|پاراستن|glass|اسكرين|سكرين|لزق/i;
+  /** a category (or its parent) for covers / screen protectors */
+  const isCoverCat = (id) => {
+    const c = state.catsCache.find((x) => x.id === Number(id)); if (!c) return false;
+    const par = state.catsCache.find((x) => x.id === c.parent_id);
+    return COVER_RE.test([c, par].filter(Boolean).map((x) => `${x.name_ku} ${x.name_ar || ''} ${x.name_en || ''}`).join(' '));
+  };
+  /** "آيفون ١٣ برو ماكس" / "iphone13promax" → "iphone 13 pro max" (to match what staff type against model names) */
+  const normModel = (t) => String(t || '').toLowerCase()
+    .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
+    .replace(/(آيفون|ايفون|أيفون|ئایفۆن|ایفون)/g, ' iphone ').replace(/(برو|پرۆ)/g, ' pro ').replace(/(ماكس|ماکس)/g, ' max ')
+    .replace(/(بلس|پلەس|پلس)/g, ' plus ').replace(/(الترا|ئەلترا)/g, ' ultra ').replace(/(ميني|مینی)/g, ' mini ')
+    .replace(/promax/g, 'pro max').replace(/[^a-z0-9\u0600-\u06FF]+/g, ' ').replace(/(\d)([a-z])/g, '$1 $2').replace(/([a-z])(\d)/g, '$1 $2')
+    .replace(/\s+/g, ' ').trim();
+  /** every word of the search is in the model name (numbers exactly) */
+  const modelHit = (label, q) => { const qt = normModel(q).split(' ').filter(Boolean); if (!qt.length) return false; const lt = normModel(label).split(' '); return qt.every((t) => lt.includes(t)); };
+
+  /** each option with its stock (a cover: how many of each phone model); the ones matching the search come first, highlighted */
+  const varChips = (p, q) => {
+    const vs = (p.variants || []).map((v) => ({ v, hit: !!q.trim() && modelHit(v.label, q) }));
+    vs.sort((a, b) => b.hit - a.hit);
+    const shown = vs.slice(0, 14);
+    return `<div class="vchips">${shown.map(({ v, hit }) => `<span class="vchip${hit ? ' hit' : ''}${v.stock <= 0 ? ' out' : ''}" dir="ltr"><span>${esc(String(v.label).replace(/^iphone\s+/i, ''))}</span><b class="num">${v.stock}</b></span>`).join('')}${vs.length > shown.length ? `<span class="vchip more">+${vs.length - shown.length}</span>` : ''}</div>`;
+  };
+
   async function products() {
     state.settingsCache = await api('/admin/settings').catch(() => ({}));
     const c = layout('products', 'المنتجات', `<input class="input" id="pq" placeholder="بحث..."><button class="btn btn-primary" id="addP">+ منتج جديد</button>`);
@@ -22,7 +51,7 @@
       c.innerHTML = `<div class="card panel"><table class="t"><thead><tr><th></th><th>الاسم</th><th>القسم</th><th>السعر</th><th>المخزون</th><th>المبيعات</th><th>الحالة</th><th></th></tr></thead><tbody>
         ${list.map((p) => `<tr>
           <td><img src="${safeImg(p.image)}"></td>
-          <td><b>${esc(p.name_ku)}</b><br><span class="muted">${esc(p.name_en || '')}</span>
+          <td><b>${esc(p.name_ku)}</b><br><span class="muted">${esc(p.name_en || '')}</span>${p.has_variants ? varChips(p, $('#pq').value) : ''}
             <div>${p.is_used ? `<span class="pill" style="background:#CCFBF1;color:#0F766E">♻️ مستعمل ${esc(p.condition_grade || '')}${p.battery_health ? ` · 🔋${p.battery_health}%` : ''}</span> ` : ''}${p.model_code ? `<span class="pill num" dir="ltr">${esc(p.model_code)}</span> ` : ''}${!p.active ? '<span class="pill" style="background:var(--red-soft);color:var(--red)">مسودة مخفية</span> ' : ''}${p.featured ? '<span class="pill">مميز</span> ' : ''}${p.flash_sale ? '<span class="pill" style="background:var(--red-soft);color:var(--red)">تخفيض سريع</span> ' : ''}${p.trending ? '<span class="pill" style="background:#EEF0F4;color:var(--ink)">رائج</span>' : ''}${p.low_margin ? ' <span class="pill" style="background:var(--red-soft);color:var(--red)" title="الربح أقل من الحد الأدنى بالإعدادات">⚠️ ربح قليل</span>' : ''}${!isSeller() && p.cost_price == null && !(p.variants || []).some((v) => v.cost_price != null) ? ' <span class="pill" style="background:#FFF4E5;color:#D97706" title="بدون سعر الشراء ما ينحسب الربح">بدون سعر شراء</span>' : ''}</div></td>
           <td>${esc(catName(p.category_id))}</td>
           <td class="num">${p.has_variants ? '<span class="muted">من </span>' : ''}<b>${fmt(p.price)}</b>${p.old_price ? `<br><s class="muted">${fmt(p.old_price)}</s>` : ''}${p.has_variants ? `<br><span class="muted">${p.variants.length} أنواع</span>` : ''}${p.usd_priced ? `<br><span class="pill" style="background:#E6F7EF;color:var(--green)">$${fmt(p.has_variants ? Math.min(...p.variants.map((v) => v.price_usd || Infinity)) : p.price_usd)}</span>` : ''}</td>
@@ -52,8 +81,18 @@
         ${langFields('name', p, 'اسم المنتج *')}
         <div class="field"><label>القسم</label><select class="input" name="category_id"><option value="">—</option>${catOptions(p.category_id)}</select></div>
         <div class="field"><label>الماركة</label><input class="input" name="brand" value="${esc(p.brand || '')}" placeholder="Apple, Samsung..."></div>
-        <div class="field"><label>🔢 رمز الموديل (للبحث)</label><input class="input num" name="model_code" dir="ltr" maxlength="60" value="${esc(p.model_code || '')}" placeholder="A2894, SM-S928B, 2311DRK48G"></div>
-        <div class="field full used-box">
+        <div class="field phone-only"><label>🔢 رمز الموديل (للبحث)</label><input class="input num" name="model_code" dir="ltr" maxlength="60" value="${esc(p.model_code || '')}" placeholder="A2894, SM-S928B, 2311DRK48G"></div>
+        <div class="field full bymodel-box" id="byModelBox">
+          <label class="usd-toggle"><input type="checkbox" id="byModel"> 📱 كفر / شاشة حماية — الكمية حسب موديل الموبايل</label>
+          <div id="modelPanel" hidden>
+            <p class="muted" style="font-size:12px;margin:6px 0 8px">اضغط على الموديل وأكتب كم قطعة عندك منه. الزبون يختار موديله بصفحة المنتج، ولمّا يبحث «13 pro max» يطلعله هذا المنتج.</p>
+            <div class="mgrid-wrap"><table class="mgrid" id="mGrid"></table></div>
+            <div class="m-tools"><button type="button" class="sm-btn" id="mAllProMax">⚡ كل Pro Max</button>
+              <input class="input sm" id="mIn" list="compatList" autocomplete="off" placeholder="موديل ثاني: Galaxy S24 Ultra, Redmi Note 13 Pro"><button type="button" class="sm-btn primary" id="mAdd">+ إضافة</button></div>
+            <div id="mRows"></div>
+          </div>
+        </div>
+        <div class="field full used-box phone-only">
           <label class="usd-toggle"><input type="checkbox" name="is_used" id="isUsed" ${p.is_used ? 'checked' : ''}> ♻️ موبايل مستعمل / مجدد</label>
           <div class="used-fields" id="usedFields" ${p.is_used ? '' : 'hidden'}>
             <div class="fgrid3">
@@ -70,16 +109,16 @@
         <div class="field full"><label class="usd-toggle"><input type="checkbox" name="usd_priced" ${p.usd_priced ? 'checked' : ''}> 💵 السعر بالدولار — يتحدث تلقائياً مع سعر الصرف ${Number(state.settingsCache.usd_rate) ? `(${fmt(state.settingsCache.usd_rate)} د.ع لكل $)` : '<b style="color:var(--red)">(حدد سعر الصرف من الإعدادات أولاً)</b>'}</label></div>
         <div class="field"><label data-cur-label="السعر">السعر (د.ع) *</label><input class="input num" type="number" min="0" step="any" name="price" value="${p.usd_priced ? (p.price_usd ?? '') : (p.price ?? '')}" required><div class="muted usd-hint" data-hint="price"></div></div>
         <div class="field"><label data-cur-label="السعر القديم (للخصم)">السعر القديم (للخصم)</label><input class="input num" type="number" min="0" step="any" name="old_price" value="${p.usd_priced ? (p.old_price_usd ?? '') : (p.old_price ?? '')}"><div class="muted usd-hint" data-hint="old_price"></div></div>
-        <div class="field"><label>المخزون</label><input class="input num" type="number" min="0" name="stock" value="${p.stock ?? 0}"></div>
+        <div class="field stock-field"><label>المخزون</label><input class="input num" type="number" min="0" name="stock" value="${p.stock ?? 0}"></div>
         ${isSeller() ? '' : `<div class="field"><label>سعر الشراء (د.ع) — سري، لحساب الربح</label><input class="input num" type="number" min="0" name="cost_price" value="${p.cost_price ?? ''}" placeholder="اختياري"><div class="muted usd-hint" id="marginHint"></div></div>`}
         <div class="field"><label>عدد المبيعات</label><div class="input num" style="display:flex;align-items:center;background:#F2F3F6" title="ينحسب تلقائياً من الطلبات">${p.sold ?? 0} <span class="muted" style="margin-inline-start:8px;font-size:13px">(تلقائي من الطلبات)</span></div></div>
-        <div class="field full"><label>الأنواع (السعة / اللون) — اختياري. إذا أضفت أنواعاً، السعر والمخزون يؤخذان منها</label>
+        <div class="field full var-field"><label>الأنواع (السعة / اللون) — اختياري. إذا أضفت أنواعاً، السعر والمخزون يؤخذان منها</label>
           <div id="variants"></div><button type="button" class="sm-btn" id="addVar">+ إضافة نوع</button> <button type="button" class="sm-btn primary" id="genVar">⚡ توليد من القوالب</button><div id="genBox"></div></div>
         <div class="field full"><label>🎬 فيديو المنتج (اختياري) — رابط تيك توك / يوتيوب / انستغرام، أو رابط ملف mp4</label><input class="input" name="video_url" dir="ltr" value="${esc(p.video_url || '')}" placeholder="https://www.tiktok.com/@shop/video/..."></div>
         ${imgField('image', p.image, 'الصورة الرئيسية')}
         <div class="field full"><label>صور إضافية</label><label class="sm-btn" style="cursor:pointer;display:inline-block">+ إضافة صور<input type="file" accept="image/*" multiple hidden id="galUp"></label><div class="gallery-list" id="gal"></div></div>
         ${langFields('desc', p, 'الوصف', true)}
-        <div class="field full finder-box"><label>✨ بيانات «ساعدني أختار موبايل» — للموبايلات فقط (اتركها فارغة للإكسسوارات)</label>
+        <div class="field full finder-box phone-only"><label>✨ بيانات «ساعدني أختار موبايل» — للموبايلات فقط (اتركها فارغة للإكسسوارات)</label>
           <div class="fgrid3">
             <div><span class="attr-lbl">النظام</span><select class="input sm" data-attr="os"><option value="">ليس موبايل</option><option value="ios" ${p.attrs?.os === 'ios' ? 'selected' : ''}>iOS (آيفون)</option><option value="android" ${p.attrs?.os === 'android' ? 'selected' : ''}>Android</option></select></div>
             <div><span class="attr-lbl">الفئة</span><select class="input sm" data-attr="tier">${[['flagship', 'فئة عليا (رائد)'], ['upper', 'فوق المتوسط'], ['mid', 'متوسط'], ['entry', 'اقتصادي']].map(([k, l]) => `<option value="${k}" ${(p.attrs?.tier || 'mid') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
@@ -142,6 +181,86 @@
         m.querySelector('[name=price]').required = !hasV;
         refreshCur();
       };
+      // ---- covers / screen protectors: one row per phone model with its own quantity (saved as variants, so stock is per model and search finds the model) ----
+      let byModel = false; let touched = false;
+      let rows = [];
+      const firstVar = variants[0] || {};
+      const fieldOf = (n) => m.querySelector(`[name=${n}]`).closest('.field');
+      const applyMode = () => {
+        m.querySelector('#byModel').checked = byModel;
+        m.querySelector('#modelPanel').hidden = !byModel;
+        m.querySelectorAll('.phone-only, .var-field').forEach((el) => { el.hidden = byModel; });
+        fieldOf('stock').hidden = byModel;
+        const cb = m.querySelector('#compatBox'); if (cb) cb.hidden = byModel || !!m.querySelector('[data-attr=os]').value;
+        if (byModel) { const u = m.querySelector('#isUsed'); if (u.checked) { u.checked = false; m.querySelector('#usedFields').hidden = true; } m.querySelector('[data-attr=os]').value = ''; }
+      };
+      const total = () => rows.reduce((a, r) => a + (Number(r.stock) || 0), 0);
+      const findRow = (label) => rows.findIndex((r) => r.label.toLowerCase() === label.toLowerCase());
+      const drawModels = () => {
+        m.querySelector('#mGrid').innerHTML = `<thead><tr><th></th><th>عادي</th><th>mini / Plus / Air</th><th>Pro</th><th>Pro Max</th></tr></thead><tbody>${IPHONE_GENS.map(([g, cells]) => `<tr><th class="num">${g}</th>${cells.map((x) => {
+          if (!x) return '<td></td>';
+          const label = `iPhone ${x}`; const i = findRow(label);
+          return `<td><button type="button" class="mchip${i >= 0 ? ' on' : ''}" data-m="${esc(label)}" dir="ltr">${esc(x)}${i >= 0 ? `<b class="num">${Number(rows[i].stock) || 0}</b>` : ''}</button></td>`;
+        }).join('')}</tr>`).join('')}</tbody>`;
+        m.querySelector('#mRows').innerHTML = rows.length ? `<table class="t m-rows"><thead><tr><th>الموديل</th><th>الكمية</th><th></th></tr></thead><tbody>${rows.map((r, i) => `<tr>
+          <td dir="ltr"><b>${esc(r.label)}</b></td>
+          <td><input class="input sm num" type="number" min="0" data-mq="${i}" value="${Number(r.stock) || 0}"></td>
+          <td><button type="button" class="sm-btn danger" data-mrm="${i}">×</button></td></tr>`).join('')}</tbody></table>
+          <div class="m-total">المجموع: <b class="num">${total()}</b> قطعة · <span class="num">${rows.length}</span> موديل</div>` : '<p class="muted" style="font-size:13px">ما أضفت موديلات بعد</p>';
+        m.querySelectorAll('[data-m]').forEach((b) => b.onclick = () => {
+          const i = findRow(b.dataset.m);
+          if (i >= 0) { if (Number(rows[i].stock) && !confirm(`حذف ${b.dataset.m}؟`)) return; rows.splice(i, 1); } else rows.push({ label: b.dataset.m, stock: 1 });
+          drawModels();
+          const q = m.querySelector(`[data-mq="${findRow(b.dataset.m)}"]`); if (q) { q.focus(); q.select(); }
+        });
+        m.querySelectorAll('[data-mq]').forEach((inp) => inp.oninput = () => {
+          rows[inp.dataset.mq].stock = inp.value;
+          const chip = m.querySelector(`[data-m="${CSS.escape(rows[inp.dataset.mq].label)}"] b`); if (chip) chip.textContent = Number(inp.value) || 0;
+          m.querySelector('.m-total b').textContent = total();
+        });
+        m.querySelectorAll('[data-mrm]').forEach((b) => b.onclick = () => { rows.splice(Number(b.dataset.mrm), 1); drawModels(); });
+      };
+      const addModel = (v) => {
+        v = String(v || '').trim().replace(/\s+/g, ' ');
+        if (!v) return;
+        if (findRow(v) >= 0) return toast('هذا الموديل مضاف');
+        if (rows.length >= 60) return toast('60 موديل كحد أقصى');
+        rows.push({ label: v, stock: 1 }); m.querySelector('#mIn').value = ''; drawModels();
+      };
+      m.querySelector('#mAdd').onclick = () => addModel(m.querySelector('#mIn').value);
+      m.querySelector('#mIn').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); addModel(e.target.value); } };
+      m.querySelector('#mAllProMax').onclick = () => { IPHONE_GENS.forEach(([, c]) => { const l = `iPhone ${c[3]}`; if (findRow(l) < 0) rows.push({ label: l, stock: 0 }); }); drawModels(); };
+      /** switch on: the options (or the compatible phones) become model rows; switch off: the rows go back to ordinary options */
+      const setMode = (on) => {
+        if (on === byModel) return;
+        const priceEl = m.querySelector('[name=price]');
+        if (on) {
+          if (variants.length) {
+            if (!Number(priceEl.value)) priceEl.value = Math.min(...variants.map((v) => Number(v.price) || Infinity).filter(Number.isFinite)) || '';
+            rows = variants.map((v) => ({ id: v.id, label: String(v.label || '').trim(), stock: Number(v.stock) || 0, sku: v.sku, cost_price: v.cost_price })).filter((r) => r.label);
+            variants = [];
+          } else if (compat.length && !rows.length) {
+            rows = compat.map((l) => ({ label: l, stock: 0 }));
+            toast('اكتب الكمية لكل موديل');
+          }
+        } else {
+          variants = rows.map((r) => ({ id: r.id, label: r.label, price: priceEl.value, old_price: '', stock: Number(r.stock) || 0, sku: r.sku || '', cost_price: r.cost_price ?? (m.querySelector('[name=cost_price]')?.value || '') }));
+          rows = [];
+        }
+        byModel = on; applyMode(); drawModels(); drawVars();
+      };
+      m.querySelector('#byModel').onchange = (e) => { touched = true; setMode(e.target.checked); };
+      m.querySelector('[name=category_id]').addEventListener('change', (e) => { if (!touched && !m.querySelector('[data-attr=os]').value) setMode(isCoverCat(e.target.value)); });
+      // an existing cover opens with its models; a new product switches on when a covers category is picked
+      const compatLow = (p.compatible_models || []).map((x) => x.toLowerCase());
+      if (!p.is_used && !p.attrs?.os && variants.length && (isCoverCat(p.category_id) || variants.every((v) => compatLow.includes(String(v.label).toLowerCase())))) {
+        rows = variants.map((v) => ({ id: v.id, label: v.label, stock: Number(v.stock) || 0, sku: v.sku, cost_price: v.cost_price }));
+        variants = [];
+        const set = (n, val) => { const el = m.querySelector(`[name=${n}]`); if (el && (el.value === '' || el.value === undefined) && val != null && val !== '') el.value = val; };
+        set('price', firstVar.price); set('old_price', firstVar.old_price); set('cost_price', firstVar.cost_price);
+        byModel = true; applyMode();
+      } // a simple cover with one stock number stays as it is until the owner switches it on
+      drawModels();
       drawVars();
       m.querySelector('#addVar').onclick = () => { variants.push({ label: '', price: '', old_price: '', stock: 0 }); drawVars(); };
       m.querySelector('#genVar').onclick = () => {
@@ -208,7 +327,7 @@
         m.querySelector('#compatTags').innerHTML = compat.map((x, i) => `<span class="tg">${esc(x)}<button type="button" data-rmc="${i}" aria-label="remove">×</button></span>`).join('');
         m.querySelectorAll('[data-rmc]').forEach((b) => b.onclick = () => { compat.splice(Number(b.dataset.rmc), 1); drawCompat(); });
       };
-      const addCompat = (v) => { v = String(v || '').trim(); if (v && !compat.some((x) => x.toLowerCase() === v.toLowerCase()) && compat.length < 40) compat.push(v); m.querySelector('#compatIn').value = ''; drawCompat(); };
+      const addCompat = (v) => { v = String(v || '').trim(); if (v && !compat.some((x) => x.toLowerCase() === v.toLowerCase()) && compat.length < 60) compat.push(v); m.querySelector('#compatIn').value = ''; drawCompat(); };
       m.querySelector('#compatIn').onkeydown = (e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addCompat(e.target.value); } };
       m.querySelector('#compatIn').onchange = (e) => { if (e.target.value && [...m.querySelectorAll('#compatList option')].some((o) => o.value === e.target.value)) addCompat(e.target.value); };
       const osSel = m.querySelector('[data-attr=os]');
@@ -237,6 +356,15 @@
         body.tag_ids = [...m.querySelectorAll('[data-tag]:checked')].map((x) => Number(x.dataset.tag));
         body.attrs = Object.fromEntries([...m.querySelectorAll('[data-attr]')].map((el) => [el.dataset.attr, el.type === 'checkbox' ? el.checked : el.value]));
         if (variants.length && !body.variants.length) return toast('أكمل اسم وسعر كل نوع');
+        if (byModel) {
+          if (!rows.length) return toast('أضف موديل واحد على الأقل');
+          if (!Number(body.price)) return toast('اكتب السعر');
+          if (!total() && (Number(p.stock) > 0 || isNew) && !confirm('كل الموديلات كميتها صفر، يعني المنتج يصير نافد. تكمل؟')) return;
+          body.variants = rows.map((r) => ({ id: r.id, label: r.label, price: body.price, old_price: body.old_price || '', stock: Number(r.stock) || 0, sku: r.sku || '',
+            cost_price: body.cost_price !== undefined ? body.cost_price : (r.cost_price ?? '') }));
+          body.compatible_models = rows.map((r) => r.label);
+          body.is_used = false; body.model_code = ''; body.attrs = {};
+        }
         if (body.variants.length) body.price = Math.min(...body.variants.map((v) => Number(v.price)));
         try {
           await api(isNew ? '/admin/products' : `/admin/products/${p.id}`, { method: isNew ? 'POST' : 'PUT', body });
