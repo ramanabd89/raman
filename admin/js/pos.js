@@ -19,6 +19,8 @@
     'نفس رقم السيم': ['Same as the SIM', 'هەمان ژمارەی سیم'], 'اسم المشتري': ["Buyer's name", 'ناوی کڕیار'], 'نوع المستمسك': ['ID type', 'جۆری بەڵگەنامە'],
     'رقم المستمسك': ['ID number', 'ژمارەی بەڵگەنامە'], 'البطاقة الوطنية': ['National ID card', 'کارتی نیشتمانی'], 'جواز سفر': ['Passport', 'پاسپۆرت'],
     'بطاقة سكن': ['Residence card', 'کارتی نیشتەجێبوون'], 'هوية الأحوال القديمة': ['Old civil ID', 'ناسنامەی کۆن'], 'غيرها': ['Other', 'هیتر'],
+    'الخط لـ': ['Line for', 'هێڵ بۆ'], 'كوردستان': ['Kurdistan', 'کوردستان'], 'العراق': ['Iraq', 'عێراق'], 'شهرين بلا حدود': ['2 months unlimited', '٢ مانگ بێ سنوور'], 'شهر واحد': ['1 month', '١ مانگ'],
+    'كل المناطق': ['All regions', 'هەموو ناوچەکان'],
     'نوع الخط': ['Line type', 'جۆری هێڵ'], 'مسبق الدفع': ['Prepaid', 'پێشەکی'], 'آجل (فاتورة)': ['Postpaid', 'پاشەکی (پسوولە)'], 'داتا / راوتر': ['Data / router', 'داتا / ڕاوتەر'],
     'الباقة أو العرض': ['Package / offer', 'پاکێج یان ئۆفەر'], 'رصيد مشحون بالسيم': ['Credit on the SIM', 'باڵانسی سەر سیم'], 'رقم مميز': ['Special number', 'ژمارەی تایبەت'],
     'الخط مربوط بالمستمسك': ['Line registered to the ID', 'هێڵەکە بە بەڵگەنامە تۆمارکراوە'], 'ملاحظة': ['Note', 'تێبینی'], 'اختياري': ['optional', 'ئارەزوومەندانە'],
@@ -54,6 +56,9 @@
   const mobile = (v) => latin(v).replace(/[^\d]/g, '').replace(/^(00)?964(?=7\d{9}$)/, '0').replace(/^(7\d{9})$/, '0$1');
   const ID_TYPES = { national: 'البطاقة الوطنية', passport: 'جواز سفر', residence: 'بطاقة سكن', old_id: 'هوية الأحوال القديمة', other: 'غيرها' };
   const LINE_TYPES = { prepaid: 'مسبق الدفع', postpaid: 'آجل (فاتورة)', data: 'داتا / راوتر' };
+  // the offer the line is sold on
+  const REGIONS = { krd: ['كوردستان', 'شهرين بلا حدود'], iq: ['العراق', 'شهر واحد'] };
+  const regionName = (k, long) => (REGIONS[k] ? (long ? `${t(REGIONS[k][0])} — ${t(REGIONS[k][1])}` : t(REGIONS[k][0])) : '');
   const ICON = { custom: '➕', card: '💳', sim: '📶' };
   // how the customer paid: the cash drawer only has to match the cash sales
   const PAY = { cash: ['💵', 'نقداً'], zaincash: ['📱', 'زين كاش'], fib: ['🏦', 'FIB'], fastpay: ['⚡', 'FastPay'], qicard: ['💳', 'كي كارد'], transfer: ['🔁', 'تحويل بنكي'] };
@@ -266,6 +271,7 @@
     const carriers = cfg.carriers || [];
     const opt = (o) => Object.entries(o).map(([k, v]) => `<option value="${k}">${t(v)}</option>`).join('');
     modal(`${ICON.sim} ${t('سيم كارت')}`, `<div class="field"><label>${t('الشركة')}</label>${chips('carrier', carriers, '')}</div>
+      <div class="field"><label>${t('الخط لـ')}</label>${chips('region', Object.keys(REGIONS), '', (k) => `${k === 'krd' ? '🟢' : '🔵'} ${esc(regionName(k, true))}`)}</div>
       <div class="fgrid">
         <div class="field"><label>${t('رقم السيم')}</label><input class="input num" name="sim_number" dir="ltr" inputmode="tel" placeholder="07XXXXXXXXX" autocomplete="off"></div>
         <div class="field"><label>${t('سيريال السيم')} (ICCID) <span class="muted">(${t('اختياري')})</span></label><input class="input num" name="serial" dir="ltr" autocomplete="off" placeholder="8996…"></div>
@@ -284,6 +290,7 @@
       <div class="row-actions"><button class="sm-btn primary" data-ok style="flex:1">＋ ${t('أضف للسلة')}</button></div>`, (m, close) => {
       bindMoney(m);
       bindChips(m, 'carrier');
+      bindChips(m, 'region');
       const f = (n) => m.querySelector(`[name=${n}]`);
       const same = () => { if (f('same').checked) f('buyer_phone').value = f('sim_number').value; };
       f('same').onchange = same; f('sim_number').addEventListener('input', same);
@@ -300,8 +307,8 @@
         if (basket.some((x) => x.sim && (x.sim.sim_number === simNo || (serial && x.sim.serial === serial)))) return toast(t('هذا السيم بالسلة'));
         const r = readMoney(m); if (r.err) return toast(r.err);
         const sim = { carrier, sim_number: simNo, serial, buyer_phone: buyer, buyer_name: f('buyer_name').value.trim(), id_type: f('id_type').value, id_number: f('id_number').value.trim(),
-          line_type: f('line_type').value, package: f('package').value.trim(), credit: num(f('credit').value), registered: f('registered').checked, vip: f('vip').checked, note: f('note').value.trim() };
-        basket.push({ key: `s${simNo}`, kind: 'sim', name: `${t('سيم كارت')} ${carrier} ${simNo}`, label: serial ? `${t('السيريال')} ${serial}` : '', price: r.price, cost: r.cost, qty: 1, sim });
+          line_type: f('line_type').value, region: pick(m, 'region') || null, package: f('package').value.trim(), credit: num(f('credit').value), registered: f('registered').checked, vip: f('vip').checked, note: f('note').value.trim() };
+        basket.push({ key: `s${simNo}`, kind: 'sim', name: `${t('سيم كارت')} ${carrier} ${simNo}`, label: [sim.region ? regionName(sim.region, true) : '', serial ? `${t('السيريال')} ${serial}` : ''].filter(Boolean).join(' · '), price: r.price, cost: r.cost, qty: 1, sim });
         close(); drawBasket();
       };
     });
@@ -411,7 +418,7 @@
 
   async function sims(c, hp) {
     const today = baghdadToday();
-    const f = { q: hp.get('q') || '', from: hp.get('from') || today, to: hp.get('to') || hp.get('from') || today, carrier: hp.get('carrier') || '', seller: hp.get('seller') || '', registered: hp.get('registered') || '' };
+    const f = { q: hp.get('q') || '', from: hp.get('from') || today, to: hp.get('to') || hp.get('from') || today, carrier: hp.get('carrier') || '', region: hp.get('region') || '', seller: hp.get('seller') || '', registered: hp.get('registered') || '' };
     let r;
     try { r = await api(`/admin/pos/sims?${new URLSearchParams({ ...f, page })}`); }
     catch (e) { c.innerHTML = `<p class="muted">${esc(e.message)}</p>`; return; }
@@ -421,6 +428,7 @@
           <div class="field"><label>${t('من')}</label><input class="input num" type="date" id="xf" value="${esc(r.from)}" ${f.q ? 'disabled' : ''}></div>
           <div class="field"><label>${t('إلى')}</label><input class="input num" type="date" id="xt" value="${esc(r.to)}" ${f.q ? 'disabled' : ''}></div>
           <div class="field"><label>${t('الشركة')}</label><select class="input" id="xc"><option value="">${t('كل الشركات')}</option>${r.carriers.map((x) => `<option ${x === f.carrier ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
+          <div class="field"><label>${t('الخط لـ')}</label><select class="input" id="xg"><option value="">${t('كل المناطق')}</option>${Object.keys(REGIONS).map((k) => `<option value="${k}" ${k === f.region ? 'selected' : ''}>${esc(regionName(k, true))}</option>`).join('')}</select></div>
           ${r.all ? `<div class="field"><label>${t('البائع')}</label><select class="input" id="xs"><option value="">${t('الكل')}</option>${r.sellers.map((s) => `<option value="${s.id}" ${String(s.id) === f.seller ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></div>` : ''}
         </div>
         <div class="row-actions"><label class="pos-check"><input type="checkbox" id="xr" ${f.registered === '0' ? 'checked' : ''}> ${t('غير المربوطة بس')}</label>
@@ -432,13 +440,15 @@
         <div class="card kpi"><div class="lbl">${t('مجموع البيع')}</div><div class="val num">${fmt(r.sum.revenue)} <small>د.ع</small></div></div>
         <div class="card kpi"><div class="lbl">${t('الربح الصافي')}</div><div class="val num">${fmt(r.sum.profit)} <small>د.ع</small></div></div>
         <div class="card kpi"><div class="lbl">${t('غير مربوطة')}</div><div class="val num">${fmt(r.sum.unregistered)}</div></div>
+        <div class="card kpi"><div class="lbl">🟢 ${esc(regionName('krd', true))}</div><div class="val num">${fmt(r.sum.krd || 0)}</div></div>
+        <div class="card kpi"><div class="lbl">🔵 ${esc(regionName('iq', true))}</div><div class="val num">${fmt(r.sum.iq || 0)}</div></div>
       </div>
       ${r.by_carrier.length ? `<div class="card panel"><h3>${t('حسب الشركة')}</h3><table class="t"><thead><tr><th>${t('الشركة')}</th><th>${t('عدد السيمات')}</th><th>${t('مجموع البيع')}</th><th>${t('الربح')}</th></tr></thead>
         ${r.by_carrier.map((x) => `<tr><td><b>${esc(x.carrier)}</b></td><td class="num">${fmt(x.n)}</td><td class="num">${fmt(x.revenue)}</td><td class="num">${fmt(x.profit)}</td></tr>`).join('')}</table></div>` : ''}
       <div class="card panel" id="xlist">${r.items.length ? `<table class="t"><thead><tr><th>${t('الوقت')}</th><th>${t('الشركة')}</th><th>${t('رقم السيم')}</th><th>${t('السيريال')}</th><th>${t('المشتري')}</th><th>${t('السعر')}</th><th>${t('الربح')}</th>${r.all ? `<th>${t('البائع')}</th>` : ''}<th></th></tr></thead>
         ${r.items.map((s, i) => `<tr${s.status !== 'sold' ? ' style="opacity:.5"' : ''}>
           <td class="num muted">${esc(localTime(s.created_at))}</td>
-          <td><b>${esc(s.carrier)}</b>${s.vip ? ' ⭐' : ''}<div class="muted">${t(LINE_TYPES[s.line_type] || '')}${s.package ? ` · <span data-raw>${esc(s.package)}</span>` : ''}</div></td>
+          <td><b>${esc(s.carrier)}</b>${s.vip ? ' ⭐' : ''}${s.region ? `<div class="sim-region ${s.region}">${esc(regionName(s.region, true))}</div>` : ''}<div class="muted">${t(LINE_TYPES[s.line_type] || '')}${s.package ? ` · <span data-raw>${esc(s.package)}</span>` : ''}</div></td>
           <td class="num" dir="ltr"><b>${esc(s.sim_number)}</b>${s.credit ? `<div class="muted">${t('رصيد مشحون بالسيم')}: ${fmt(s.credit)}</div>` : ''}</td>
           <td class="num" dir="ltr" style="font-size:12px">${esc(s.serial || '—')}</td>
           <td><span data-raw>${esc(s.buyer_name || '')}</span>${s.buyer_phone ? `<div class="num" dir="ltr">${esc(s.buyer_phone)}</div>` : ''}${s.id_number ? `<div class="muted">${t(ID_TYPES[s.id_type] || 'غيرها')}: <span class="num" data-raw>${esc(s.id_number)}</span></div>` : ''}${s.note ? `<div class="muted" data-raw>${esc(s.note)}</div>` : ''}</td>
@@ -452,6 +462,7 @@
       const qq = $('#xq').value.trim();
       if (qq) q.set('q', qq); else { q.set('from', $('#xf').value); q.set('to', $('#xt').value); }
       if ($('#xc').value) q.set('carrier', $('#xc').value);
+      if ($('#xg').value) q.set('region', $('#xg').value);
       if ($('#xs') && $('#xs').value) q.set('seller', $('#xs').value);
       if ($('#xr').checked) q.set('registered', '0');
       page = 1; location.hash = `#/pos?${q}`;
@@ -459,7 +470,7 @@
     $('#xgo').onclick = go;
     $('#xq').onkeydown = (e) => { if (e.key === 'Enter') go(); };
     $('#xq').oninput = (e) => { $('#xf').disabled = $('#xt').disabled = !!e.target.value.trim(); };
-    ['#xc', '#xs', '#xr', '#xf', '#xt'].forEach((s) => { if ($(s)) $(s).onchange = go; });
+    ['#xc', '#xg', '#xs', '#xr', '#xf', '#xt'].forEach((s) => { if ($(s)) $(s).onchange = go; });
     $('#xcsv').onclick = () => csv(r.items, r.all);
     if ($('#xcfg')) $('#xcfg').onclick = editConfig;
     c.querySelectorAll('[data-reg]').forEach((b) => b.onclick = async () => {
@@ -472,12 +483,12 @@
 
   // The register as a spreadsheet (Excel reads UTF-8 CSV with the BOM; numbers stay text so leading zeros are kept).
   function csv(rows, all) {
-    const head = [t('الوقت'), t('الشركة'), t('رقم السيم'), t('السيريال'), t('اسم المشتري'), t('رقم موبايل المشتري'), t('نوع المستمسك'), t('رقم المستمسك'), t('نوع الخط'),
+    const head = [t('الوقت'), t('الشركة'), t('رقم السيم'), t('السيريال'), t('اسم المشتري'), t('رقم موبايل المشتري'), t('نوع المستمسك'), t('رقم المستمسك'), t('نوع الخط'), t('الخط لـ'),
       t('الباقة أو العرض'), t('رصيد مشحون بالسيم'), t('السعر'), t('الربح'), t('رقم مميز'), t('مربوط'), ...(all ? [t('البائع')] : []), t('ملاحظة'), '#'];
     const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const txt = (v) => (v ? `"=""${String(v).replace(/"/g, '')}"""` : '""');
     const lines = rows.map((s) => [q(localTime(s.created_at)), q(s.carrier), txt(s.sim_number), txt(s.serial), q(s.buyer_name), txt(s.buyer_phone), q(s.id_type ? t(ID_TYPES[s.id_type]) : ''), txt(s.id_number),
-      q(t(LINE_TYPES[s.line_type] || '')), q(s.package), s.credit, s.price, s.price - s.cost, s.vip ? '"⭐"' : '""', s.status !== 'sold' ? q(t('ملغي')) : s.registered ? '"✅"' : '""',
+      q(t(LINE_TYPES[s.line_type] || '')), q(regionName(s.region, true)), q(s.package), s.credit, s.price, s.price - s.cost, s.vip ? '"⭐"' : '""', s.status !== 'sold' ? q(t('ملغي')) : s.registered ? '"✅"' : '""',
       ...(all ? [q(s.seller_name)] : []), q(s.note), s.order_id].join(','));
     const blob = new Blob([`﻿${head.map(q).join(',')}\n${lines.join('\n')}`], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `sims-${baghdadToday()}.csv`;

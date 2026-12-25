@@ -98,7 +98,7 @@ final class PosController extends Controller
         $seller = $this->canSeeAll() ? toint($this->qs('seller', 0)) : $this->uid();
         [$page, $limit, $offset] = Paginator::from($this->req->query, 50, 500);
         [$rows, $sum, $byCarrier] = SimSale::search(['q' => $this->qs('q', ''), 'from' => $from, 'to' => $to, 'carrier' => tostr($this->qs('carrier', ''), 40),
-            'seller' => $seller, 'registered' => (string)$this->qs('registered', '')], $limit, $offset);
+            'seller' => $seller, 'registered' => (string)$this->qs('registered', ''), 'region' => (string)$this->qs('region', '')], $limit, $offset);
         $sellers = $this->canSeeAll() ? Model::all("SELECT id, name FROM users WHERE role IN ('admin','manager','orders','seller') ORDER BY name") : [];
         return Paginator::result($rows, (int)$sum['n'], $page, $limit) + ['from' => $from, 'to' => $to, 'sum' => $sum, 'by_carrier' => $byCarrier,
             'carriers' => SimSale::carriers(), 'sellers' => $sellers, 'all' => $this->canSeeAll()];

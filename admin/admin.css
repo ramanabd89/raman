@@ -264,3 +264,8 @@ html[dir="ltr"] .adm-side { border-left: 0; }
 .pay-chip.on{border-color:var(--brand);background:var(--brand);color:#fff}
 .pay-sum{display:grid;gap:6px}
 .pay-row{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:10px;background:var(--bg,#f6f7f9)}
+
+/* SIM offer: Kurdistan (2 months unlimited) / Iraq (1 month) */
+.sim-region { display: inline-block; margin-top: 3px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+.sim-region.krd { background: #dcfce7; color: #166534; }
+.sim-region.iq { background: #dbeafe; color: #1e40af; }

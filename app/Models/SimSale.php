@@ -12,6 +12,8 @@ final class SimSale extends Model
 {
     public const ID_TYPES = ['national', 'passport', 'residence', 'old_id', 'other'];
     public const LINE_TYPES = ['prepaid', 'postpaid', 'data'];
+    /** The offer the line is sold on: krd = Kurdistan (2 months unlimited), iq = Iraq (1 month). */
+    public const REGIONS = ['krd', 'iq'];
     private const MAX_MONEY = 1000000000;
 
     /** @return string[] carriers in the owner's order */
@@ -69,6 +71,7 @@ final class SimSale extends Model
             'id_type' => in_array($in['id_type'] ?? '', self::ID_TYPES, true) ? $in['id_type'] : null,
             'id_number' => tostr($in['id_number'] ?? '', 40) ?: null,
             'line_type' => in_array($in['line_type'] ?? '', self::LINE_TYPES, true) ? $in['line_type'] : 'prepaid',
+            'region' => in_array($in['region'] ?? '', self::REGIONS, true) ? $in['region'] : null,
             'package' => tostr($in['package'] ?? '', 80) ?: null,
             'credit' => max(0, min(self::MAX_MONEY, toint($in['credit'] ?? 0))),
             'vip' => !empty($in['vip']) ? 1 : 0,
@@ -93,9 +96,9 @@ final class SimSale extends Model
 
     public static function add(int $orderId, int $itemId, array $s, int $price, int $cost, int $soldBy): void
     {
-        self::run('INSERT INTO sim_sales(order_id, order_item_id, carrier, sim_number, serial, buyer_name, buyer_phone, id_type, id_number, line_type, package, credit, price, cost, vip, registered, note, sold_by, created_at)
-            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,UTC_TIMESTAMP())',
-            [$orderId, $itemId, $s['carrier'], $s['sim_number'], $s['serial'], $s['buyer_name'], $s['buyer_phone'], $s['id_type'], $s['id_number'], $s['line_type'], $s['package'],
+        self::run('INSERT INTO sim_sales(order_id, order_item_id, carrier, sim_number, serial, buyer_name, buyer_phone, id_type, id_number, line_type, region, package, credit, price, cost, vip, registered, note, sold_by, created_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,UTC_TIMESTAMP())',
+            [$orderId, $itemId, $s['carrier'], $s['sim_number'], $s['serial'], $s['buyer_name'], $s['buyer_phone'], $s['id_type'], $s['id_number'], $s['line_type'], $s['region'], $s['package'],
                 $s['credit'], $price, $cost, $s['vip'], $s['registered'], $s['note'], $soldBy]);
     }
 
@@ -109,6 +112,7 @@ final class SimSale extends Model
         if (array_key_exists('buyer_name', $in)) { $set[] = 'buyer_name = ?'; $p[] = tostr($in['buyer_name'], 80) ?: null; }
         if (array_key_exists('id_type', $in)) { $set[] = 'id_type = ?'; $p[] = in_array($in['id_type'], self::ID_TYPES, true) ? $in['id_type'] : null; }
         if (array_key_exists('id_number', $in)) { $set[] = 'id_number = ?'; $p[] = tostr($in['id_number'], 40) ?: null; }
+        if (array_key_exists('region', $in)) { $set[] = 'region = ?'; $p[] = in_array($in['region'], self::REGIONS, true) ? $in['region'] : null; }
         if (array_key_exists('note', $in)) { $set[] = 'note = ?'; $p[] = tostr($in['note'], 300) ?: null; }
         if (array_key_exists('buyer_phone', $in)) {
             $b = trim((string)$in['buyer_phone']) !== '' ? norm_phone($in['buyer_phone']) : ''; // optional: empty clears it
@@ -139,11 +143,13 @@ final class SimSale extends Model
         }
         if (($f['carrier'] ?? '') !== '') { $w[] = 's.carrier = ?'; $p[] = $f['carrier']; }
         if (!empty($f['seller'])) { $w[] = 's.sold_by = ?'; $p[] = (int)$f['seller']; }
+        if (in_array($f['region'] ?? '', self::REGIONS, true)) { $w[] = 's.region = ?'; $p[] = $f['region']; }
         if (($f['registered'] ?? '') === '0') $w[] = "s.registered = 0 AND s.status = 'sold'";
         $where = implode(' AND ', $w);
         $sum = self::ints(self::one("SELECT COUNT(*) n, COALESCE(SUM(CASE WHEN s.status = 'sold' THEN 1 END), 0) sold, COALESCE(SUM(CASE WHEN s.status = 'sold' THEN s.price END), 0) revenue,
-            COALESCE(SUM(CASE WHEN s.status = 'sold' THEN s.price - s.cost END), 0) profit, COALESCE(SUM(CASE WHEN s.status = 'sold' AND s.registered = 0 THEN 1 END), 0) unregistered FROM sim_sales s WHERE $where", $p),
-            ['n', 'sold', 'revenue', 'profit', 'unregistered']);
+            COALESCE(SUM(CASE WHEN s.status = 'sold' THEN s.price - s.cost END), 0) profit, COALESCE(SUM(CASE WHEN s.status = 'sold' AND s.registered = 0 THEN 1 END), 0) unregistered,
+            COALESCE(SUM(CASE WHEN s.status = 'sold' AND s.region = 'krd' THEN 1 END), 0) krd, COALESCE(SUM(CASE WHEN s.status = 'sold' AND s.region = 'iq' THEN 1 END), 0) iq FROM sim_sales s WHERE $where", $p),
+            ['n', 'sold', 'revenue', 'profit', 'unregistered', 'krd', 'iq']);
         $byCarrier = array_map(fn($r) => ['carrier' => $r['carrier'], 'n' => (int)$r['n'], 'revenue' => (int)$r['revenue'], 'profit' => (int)$r['profit']],
             self::all("SELECT s.carrier, COUNT(*) n, SUM(s.price) revenue, SUM(s.price - s.cost) profit FROM sim_sales s WHERE $where AND s.status = 'sold' GROUP BY s.carrier ORDER BY n DESC", $p));
         $rows = self::all("SELECT s.*, u.name seller_name FROM sim_sales s LEFT JOIN users u ON u.id = s.sold_by WHERE $where ORDER BY s.id DESC LIMIT $limit OFFSET $offset", $p);
