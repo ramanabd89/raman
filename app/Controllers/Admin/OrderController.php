@@ -35,8 +35,12 @@ final class OrderController extends Controller
         if (!$o) throw new HttpException(404, 'not_found');
         $status = (string)$this->in('status', '');
         $note = array_key_exists('admin_note', $this->req->body) && $this->in('admin_note') !== null ? tostr($this->in('admin_note'), 500) : null;
-        Order::setStatus($o, $status, $note, $this->user()['name']);
-        AuditLog::add($this->req, 'order_status', ['order' => $o['id'], 'from' => $o['status'], 'to' => $status]);
+        // a delivered order that comes back: the staff says whether the goods are fit to sell again
+        $ret = tostr($this->in('return_note', ''), 250); // why a delivered order came back: added under the existing note
+        if ($ret !== '' && $status === 'cancelled') $note = trim(($note ?? (string)$o['admin_note']) . "\n" . $ret);
+        $restock = !in_array($this->in('restock', true), [false, 0, '0', 'false'], true);
+        Order::setStatus($o, $status, $note, $this->user()['name'], $restock);
+        AuditLog::add($this->req, 'order_status', ['order' => $o['id'], 'from' => $o['status'], 'to' => $status] + ($status === 'cancelled' && !$restock ? ['restock' => false] : []));
         return Order::withItems(Order::find((int)$o['id']), true);
     }
 

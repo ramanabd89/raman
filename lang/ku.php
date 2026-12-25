@@ -201,6 +201,7 @@ return [
     'err.imei_in_use' => 'ئەم IMEI ـیە بۆ داواکارییەکی تر تۆمارکراوە',
     'sms.repair_reply' => 'وەڵامی نوێ بۆ چاککردنەوەی {code} هەیە. سەردانی پەڕەی چاککردنەوەکان بکە.',
     'sms.repair_extra' => 'بۆ چاککردنەوەی {code} نرخی زیادە ({price} د.ع) پێشنیار کراوە، تکایە لە هەژمارەکەت پشتڕاستی بکەرەوە.',
+    'pay.cash' => 'نەختینە (کاش)', 'pay.zaincash' => 'زەین کاش', 'pay.fib' => 'FIB', 'pay.fastpay' => 'FastPay', 'pay.qicard' => 'کی کارد', 'pay.transfer' => 'گواستنەوەی بانکی',
     'pos.walk_in' => 'کڕیاری دووکان',
     'pos.shop' => 'دووکان',
     'tg.pos_sale' => "🧾 <b>فرۆشتن لە دووکان #{id}</b>\n{total} د.ع — {seller}",

@@ -23,13 +23,24 @@ final class DashboardController extends Controller
         [$from, $to] = baghdad_range($today);
         $finance = in_array($u['role'], ['admin', 'manager'], true);
         $out = [
-            'orders' => $v('SELECT COUNT(*) FROM orders'),
+            'orders' => $v("SELECT COUNT(*) FROM orders WHERE status != 'cancelled'"), // cancelled orders are not real orders
+            'cancelled' => $v("SELECT COUNT(*) FROM orders WHERE status = 'cancelled'"),
             'pending' => $v("SELECT COUNT(*) FROM orders WHERE status = 'pending'"),
             'today' => $v('SELECT COUNT(*) FROM orders WHERE created_at >= ? AND created_at < ?', [$from, $to]),
             'customers' => $v("SELECT COUNT(*) FROM users WHERE role = 'customer'"),
             'products' => $v('SELECT COUNT(*) FROM products'),
-            'low_stock' => Model::all('SELECT id, name_ku, stock FROM products WHERE active = 1 AND stock <= ? ORDER BY stock LIMIT 10', [Setting::int('low_stock_threshold', 3)]),
-            'top' => Model::all('SELECT id, name_ku, sold, price FROM products ORDER BY sold DESC LIMIT 5'),
+            // a product with options (a cover per phone model) is low when one of its options is low, not when the sum is
+            'low_stock' => Model::all('SELECT * FROM (
+                    SELECT p.id, p.name_ku, NULL AS label, p.stock FROM products p
+                     WHERE p.active = 1 AND p.stock <= ? AND NOT EXISTS (SELECT 1 FROM product_variants v WHERE v.product_id = p.id)
+                    UNION ALL
+                    SELECT p.id, p.name_ku, v.label, v.stock FROM product_variants v JOIN products p ON p.id = v.product_id
+                     WHERE p.active = 1 AND v.stock <= ?
+                ) x ORDER BY stock, name_ku LIMIT 15', [Setting::int('low_stock_threshold', 3), Setting::int('low_stock_threshold', 3)]),
+            // best sellers of the last 30 days (sold units on orders that were not cancelled), not since the shop opened
+            'top' => Model::all("SELECT oi.product_id id, COALESCE(MAX(p.name_ku), MAX(oi.name)) name_ku, SUM(oi.qty) sold FROM order_items oi JOIN orders o ON o.id = oi.order_id
+                LEFT JOIN products p ON p.id = oi.product_id WHERE o.status != 'cancelled' AND o.created_at >= UTC_TIMESTAMP() - INTERVAL 30 DAY AND oi.product_id IS NOT NULL AND oi.kind = 'product'
+                GROUP BY oi.product_id ORDER BY sold DESC LIMIT 5"),
             'recent' => Order::decorateAdmin(Model::all('SELECT * FROM orders ORDER BY id DESC LIMIT 8')),
             'open_repairs' => $v("SELECT COUNT(*) FROM repairs WHERE status NOT IN ('delivered', 'cancelled')"),
             // appointment is stored as Baghdad 'Y-m-d H:i' text: a prefix range keeps the index usable

@@ -205,6 +205,7 @@ return [
     'err.imei_in_use' => 'هذا الـIMEI مسجل على طلب ثاني',
     'sms.repair_reply' => 'اكو رد جديد على طلب التصليح {code}. تگدر تشوفه بصفحة التصليحات.',
     'sms.repair_extra' => 'بخصوص التصليح {code} تم طلب موافقتك على كلفة إضافية ({price} د.ع) داخل حسابك.',
+    'pay.cash' => 'نقداً (كاش)', 'pay.zaincash' => 'زين كاش', 'pay.fib' => 'FIB', 'pay.fastpay' => 'FastPay', 'pay.qicard' => 'كي كارد', 'pay.transfer' => 'تحويل بنكي',
     'pos.walk_in' => 'زبون المحل',
     'pos.shop' => 'المحل',
     'tg.pos_sale' => "🧾 <b>بيع بالمحل #{id}</b>\n{total} د.ع — {seller}",

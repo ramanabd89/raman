@@ -13,6 +13,8 @@ use App\Services\TelegramService;
 final class Order extends Model
 {
     public const STATUSES = ['pending', 'preparing', 'shipping', 'delivered', 'cancelled'];
+    /** How a sale in the shop was paid (the cash drawer only has to match the cash ones). */
+    public const POS_PAY = ['cash', 'zaincash', 'fib', 'fastpay', 'qicard', 'transfer'];
     public const SOURCES = ['tiktok', 'instagram', 'facebook', 'snapchat', 'friend', 'influencer', 'google', 'store', 'other'];
 
     public static function find(int $id, ?int $userId = null): ?array
@@ -49,7 +51,8 @@ final class Order extends Model
         return array_map(function ($o) use ($items, $trades, $blocked, $canc, $confirm) {
             $o['items'] = $items[$o['id']] ?? [];
             $o['tradein'] = $o['tradein_id'] ? ($trades[$o['tradein_id']] ?? null) : null;
-            $o['high_value'] = $confirm > 0 && $o['total'] + $o['wallet_used'] >= $confirm;
+            // "call to confirm" only matters while the order is still open (not delivered, cancelled, or a sale in the shop)
+            $o['high_value'] = $confirm > 0 && in_array($o['status'], ['pending', 'preparing'], true) && ($o['channel'] ?? 'online') !== 'pos' && $o['total'] + $o['wallet_used'] >= $confirm;
             $o['customer_blocked'] = $blocked[$o['user_id']] ?? false;
             $o['phone_cancelled'] = count(array_filter($canc[$o['phone']] ?? [], fn($id) => $id !== (int)$o['id']));
             return $o;
@@ -143,7 +146,8 @@ final class Order extends Model
         $phone = ($in['phone'] ?? '') !== '' ? norm_phone($in['phone']) : '';
         if ($phone !== '' && !is_valid_phone($phone)) throw new HttpException(422, 'invalid_input', ['fields' => ['phone']]);
         $discount = max(0, toint($in['discount'] ?? 0));
-        $order = self::tx(function () use ($staff, $in, $catalog, $extra, $maxQty, $name, $phone, $discount) {
+        $pay = in_array($in['payment'] ?? 'cash', self::POS_PAY, true) ? $in['payment'] : 'cash';
+        $order = self::tx(function () use ($staff, $in, $catalog, $extra, $maxQty, $name, $phone, $discount, $pay) {
             [$subtotal, $lines] = $catalog ? self::takeStock($catalog, $maxQty) : [0, []];
             foreach ($extra as $x) $subtotal += $x['price'] * $x['qty'];
             SimSale::assertFree(array_values(array_filter(array_column($extra, 'sim'))));
@@ -152,8 +156,8 @@ final class Order extends Model
             $total = $subtotal - $discount;
             $customer = $phone !== '' ? self::one('SELECT id FROM users WHERE phone = ?', [$phone]) : null;
             self::run("INSERT INTO orders(user_id, customer_name, phone, city, address, note, subtotal, delivery_fee, wallet_used, total, discount, source, status, payment_method, channel, sold_by, created_at, updated_at, delivered_at)
-                VALUES(?,?,?,?,?,?,?,0,0,?,?,'store','delivered','cash','pos',?,UTC_TIMESTAMP(),UTC_TIMESTAMP(),UTC_TIMESTAMP())",
-                [$customer['id'] ?? null, $name, $phone !== '' ? $phone : '—', Setting::get('store_city') ?: __('pos.shop'), __('pos.shop'), tostr($in['note'] ?? '', 500), $subtotal, $total, $discount, $staff['id']]);
+                VALUES(?,?,?,?,?,?,?,0,0,?,?,'store','delivered',?,'pos',?,UTC_TIMESTAMP(),UTC_TIMESTAMP(),UTC_TIMESTAMP())",
+                [$customer['id'] ?? null, $name, $phone !== '' ? $phone : '—', Setting::get('store_city') ?: __('pos.shop'), __('pos.shop'), tostr($in['note'] ?? '', 500), $subtotal, $total, $discount, $pay, $staff['id']]);
             $oid = self::lastId();
             foreach ($lines as $l) {
                 $cost = $l['variant'] && $l['variant']['cost_price'] !== null ? $l['variant']['cost_price'] : $l['p']['cost_price'];
@@ -237,9 +241,11 @@ final class Order extends Model
         return $full;
     }
 
-    public static function cancelEffects(array $o, ?string $userName = null): void
+    /** $restock false: the goods came back damaged (or never came back), so the sale is undone but nothing goes back on the shelf. */
+    public static function cancelEffects(array $o, ?string $userName = null, bool $restock = true): void
     {
         foreach (self::all('SELECT * FROM order_items WHERE order_id = ?', [$o['id']]) as $it) {
+            if (!$restock) { if ($it['product_id']) self::run('UPDATE products SET sold = GREATEST(sold - ?, 0) WHERE id = ?', [$it['qty'], $it['product_id']]); continue; }
             if ($it['product_id']) self::run('UPDATE products SET stock = stock + ?, sold = GREATEST(sold - ?, 0) WHERE id = ?', [$it['qty'], $it['qty'], $it['product_id']]);
             if ($it['variant_id']) self::run('UPDATE product_variants SET stock = stock + ? WHERE id = ?', [$it['qty'], $it['variant_id']]);
             if ($it['product_id']) StockMovement::record((int)$it['product_id'], $it['variant_id'], (int)$it['qty'], 'cancel', "#{$o['id']}", $userName);
@@ -265,14 +271,14 @@ final class Order extends Model
     }
 
     /** Admin status change: cashback on the amount actually paid for products, referral reward on the first delivery. */
-    public static function setStatus(array $o, string $status, ?string $note, string $byName): void
+    public static function setStatus(array $o, string $status, ?string $note, string $byName, bool $restock = true): void
     {
         if (!in_array($status, self::STATUSES, true)) throw new HttpException(422, 'invalid_status');
         if ($o['status'] === 'cancelled' && $status !== 'cancelled') throw new HttpException(409, 'order_cancelled');
-        self::tx(function () use ($o, $status, $note, $byName) {
+        self::tx(function () use ($o, $status, $note, $byName, $restock) {
             $o = self::one('SELECT * FROM orders WHERE id = ? FOR UPDATE', [$o['id']]); // fresh row: two admins can't pay cashback twice
             if ($o['status'] === 'cancelled' && $status !== 'cancelled') throw new HttpException(409, 'order_cancelled');
-            if ($status === 'cancelled' && $o['status'] !== 'cancelled') self::cancelEffects($o, $byName);
+            if ($status === 'cancelled' && $o['status'] !== 'cancelled') self::cancelEffects($o, $byName, $restock);
             // delivered_at is written once, the first time the order is delivered (revenue and reports use it, never updated_at)
             self::run('UPDATE orders SET status = ?, admin_note = COALESCE(?, admin_note), updated_at = UTC_TIMESTAMP(),
                 delivered_at = CASE WHEN ? = \'delivered\' AND delivered_at IS NULL THEN UTC_TIMESTAMP() ELSE delivered_at END WHERE id = ?', [$status, $note, $status, $o['id']]);

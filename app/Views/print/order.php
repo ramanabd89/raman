@@ -35,7 +35,7 @@ if ($o['wallet_used']) $rows[] = [__('print.wallet'), -$o['wallet_used'], true];
   <table class="totals">
     <?php foreach ($rows as [$label, $amount, $minus]): ?><tr><td><?= e($label) ?></td><td class="num"><?= $minus ? '-' : '' ?><?= iqd(abs($amount)) ?></td></tr><?php endforeach; ?>
     <tr class="grand"><td><?= e(__('print.total')) ?></td><td class="num"><?= iqd($o['total']) ?> <?= e(__('currency')) ?></td></tr>
-    <tr><td><?= e(__('print.payment')) ?></td><td><?= e(__('print.cod')) ?></td></tr>
+    <tr><td><?= e(__('print.payment')) ?></td><td><?= e(in_array($o['payment_method'] ?? '', \App\Models\Order::POS_PAY, true) ? __('pay.' . $o['payment_method']) : __('print.cod')) ?></td></tr>
   </table>
   <?php if (Setting::int('exchange_days') > 0): ?><p class="note"><?= e(__('print.exchange', ['x' => Setting::int('exchange_days')])) ?></p><?php endif; ?>
   <p class="thanks"><?= e(__('print.thanks')) ?></p>

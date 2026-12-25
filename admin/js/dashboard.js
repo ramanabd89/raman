@@ -24,7 +24,7 @@
     c.innerHTML = warnHtml + `
       <div class="kpis">
         ${s.finance ? K('orders?status=delivered', 'orders', 'المبيعات (طلبات مُسلّمة)', `${fmt(s.revenue)} <small>د.ع</small>`, `اليوم: ${fmt(s.revenue_today)}`) : ''}
-        ${K('orders', 'orders', 'كل الطلبات', s.orders)}
+        ${K('orders', 'orders', 'كل الطلبات', s.orders, s.cancelled ? `بدون ${fmt(s.cancelled)} ملغي` : '')}
         ${K('orders?status=pending', 'orders', 'بانتظار المراجعة', s.pending, '', 'color:var(--brand)')}
         ${K('orders?day=today', 'orders', 'طلبات اليوم', s.today)}
         ${K('users', 'customers', 'الزبائن', s.customers)}
@@ -34,10 +34,10 @@
       <div class="two">
         <div class="card panel"><h3>آخر الطلبات</h3>${ADM.ordersTable(s.recent, false)}</div>
         <div>
-          <div class="card panel"><h3>⚠️ مخزون قليل</h3>${s.low_stock.length ? `<table class="t">${s.low_stock.map((p) => `<tr><td>${esc(p.name_ku)}</td><td class="num" style="color:${p.stock ? '#D97706' : 'var(--red)'};font-weight:800">${p.stock}</td></tr>`).join('')}</table>` : '<p class="muted">لا يوجد</p>'}</div>
+          <div class="card panel"><h3>⚠️ مخزون قليل</h3>${s.low_stock.length ? `<table class="t">${s.low_stock.map((p) => `<tr><td>${esc(p.name_ku)}${p.label ? ` <span class="pill num" dir="ltr">${esc(p.label)}</span>` : ''}</td><td class="num" style="color:${p.stock ? '#D97706' : 'var(--red)'};font-weight:800">${p.stock}</td></tr>`).join('')}</table>` : '<p class="muted">لا يوجد</p>'}</div>
           <div class="card panel"><h3>📣 من وين يجون الزبائن؟</h3>${s.sources.length ? `<table class="t"><thead><tr><th>المصدر</th><th>طلبات</th><th>مبيعات مُسلّمة</th></tr></thead>${s.sources.map((x) => `<tr><td>${esc(SRC[x.source] || x.source)}</td><td class="num">${x.orders}</td><td class="num">${fmt(x.revenue)}</td></tr>`).join('')}</table>` : '<p class="muted">لا توجد طلبات بعد</p>'}
             ${s.utm.length ? `<h3 style="margin-top:14px;font-size:15px">روابط الحملات</h3><table class="t">${s.utm.map((x) => `<tr><td class="num">${esc(x.utm)}</td><td class="num">${x.orders}</td></tr>`).join('')}</table>` : ''}</div>
-          <div class="card panel"><h3>🔥 الأكثر مبيعاً</h3><table class="t">${s.top.map((p) => `<tr><td>${esc(p.name_ku)}</td><td class="num">${p.sold}</td></tr>`).join('')}</table></div>
+          <div class="card panel"><h3>🔥 الأكثر مبيعاً <small class="muted">آخر 30 يوم</small></h3>${s.top.length ? `<table class="t">${s.top.map((p) => `<tr><td>${esc(p.name_ku)}</td><td class="num">${p.sold}</td></tr>`).join('')}</table>` : '<p class="muted">ما انباع شي بآخر 30 يوم</p>'}</div>
         </div>
       </div>`;
     ADM.bindOrderTable(c, dashboard);

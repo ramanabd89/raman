@@ -55,6 +55,9 @@ final class PosController extends Controller
                 . str_replace(['channel', 'created_at', 'sold_by'], ['o.channel', 'o.created_at', 'o.sold_by'], $w), $p), ['cost', 'missing']);
             $sum['profit'] = $sum['total'] - $c['cost']; $sum['missing_cost'] = $c['missing'];
         }
+        // what each payment method brought in: the cash in the drawer must match the "cash" line
+        $sum['by_pay'] = array_map(fn($r) => ['method' => $r['method'], 'n' => (int)$r['n'], 'total' => (int)$r['total']],
+            Model::all("SELECT payment_method method, COUNT(*) n, COALESCE(SUM(total), 0) total FROM orders WHERE status != 'cancelled' AND $w GROUP BY payment_method ORDER BY total DESC", $p));
         $rows = Model::all("SELECT o.*, u.name seller_name FROM orders o LEFT JOIN users u ON u.id = o.sold_by WHERE " . str_replace(['channel', 'created_at', 'sold_by'], ['o.channel', 'o.created_at', 'o.sold_by'], $w) . " ORDER BY o.id DESC LIMIT $limit OFFSET $offset", $p);
         $all = $this->canSeeAll();
         $items = array_map(function ($o) use ($all) { $o = Order::withItems($o, true); foreach ($o['items'] as &$it) if (!$all && $it['kind'] === 'product') unset($it['cost']); return $o; }, $rows);

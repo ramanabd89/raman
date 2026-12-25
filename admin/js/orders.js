@@ -15,15 +15,45 @@
         ${full ? `<td class="order-items">${(o.items || []).map((i) => `${esc(i.name)}${i.variant_label ? ` (${esc(i.variant_label)})` : ''} × ${i.qty}`).join('<br>')}</td>` : ''}
         <td class="num"><b>${fmt(o.total)}</b></td>
         <td class="num muted" style="white-space:nowrap">${esc(o.created_at.slice(0, 16))}</td>
-        <td><select class="input sm" data-status="${o.id}" ${o.status === 'cancelled' ? 'disabled' : ''}>${Object.entries(ST).map(([k, l]) => `<option value="${k}" ${k === o.status ? 'selected' : ''}>${l}</option>`).join('')}</select></td>
+        <td><select class="input sm" data-status="${o.id}" data-from="${o.status}" ${o.status === 'cancelled' ? 'disabled' : ''}>${Object.entries(ST).map(([k, l]) => `<option value="${k}" ${k === o.status ? 'selected' : ''}>${l}</option>`).join('')}</select></td>
         <td><button class="sm-btn" data-view-order="${o.id}">تفاصيل</button></td>
       </tr>`).join('')}</tbody></table>`;
   }
 
+  const PAYN = { cash: 'نقداً (كاش)', zaincash: 'زين كاش', fib: 'FIB', fastpay: 'FastPay', qicard: 'كي كارد', transfer: 'تحويل بنكي' };
+
+  /** Returned goods of a delivered order: back on the shelf, or damaged (the sale is undone, the stock stays as it is). */
+  function returnDialog(id) {
+    return new Promise((done) => {
+      let answer = null;
+      const close = modal(`↩️ إرجاع طلب مُسلّم #${Number(id)}`, `
+        <p class="muted">الطلب انسلّم للزبون. شنو حالة القطع اللي رجعت؟</p>
+        <label class="ret-opt"><input type="radio" name="rs" value="1" checked> <span><b>سليمة</b> — ترجع للمخزن وتنباع مرة ثانية</span></label>
+        <label class="ret-opt"><input type="radio" name="rs" value="0"> <span><b>تالفة أو ما رجعت</b> — لا ترجع للمخزن</span></label>
+        <div class="field"><label>سبب الإرجاع</label><input class="input" id="rsWhy" maxlength="200" placeholder="مثلاً: الزبون غيّر رأيه، عيب مصنعي…"></div>
+        <p class="muted">رصيد المحفظة والكاش باك والكوبون يرجعون مثل أي إلغاء.</p>
+        <div class="row-actions"><button class="sm-btn primary" id="rsOk" style="flex:1">تأكيد الإرجاع</button><button class="sm-btn" data-x>رجوع</button></div>`, (m, close) => {
+        m.querySelector('#rsOk').onclick = () => {
+          const restock = m.querySelector('[name=rs]:checked').value === '1'; const why = m.querySelector('#rsWhy').value.trim();
+          answer = { restock, return_note: `↩️ ${restock ? 'إرجاع — رجعت للمخزن' : 'إرجاع — تالفة، ما رجعت للمخزن'}${why ? `: ${why}` : ''}` };
+          close();
+        };
+      });
+      // resolve when the modal goes away, whichever way it was closed
+      const watch = setInterval(() => { if (!document.querySelector('#rsOk')) { clearInterval(watch); done(answer); } }, 150);
+      void close;
+    });
+  }
+
   function bindOrderTable(c, reload) {
     c.querySelectorAll('[data-status]').forEach((sel) => sel.addEventListener('change', async () => {
-      if (sel.value === 'cancelled' && !confirm('إلغاء الطلب سيُرجع المخزون ورصيد المحفظة. متابعة؟')) { reload(); return; }
-      try { await api(`/admin/orders/${sel.dataset.status}`, { method: 'PUT', body: { status: sel.value } }); toast('تم تحديث الحالة'); reload(); }
+      const body = { status: sel.value };
+      if (sel.value === 'cancelled' && sel.dataset.from === 'delivered') {
+        // a delivered order that comes back: ask whether the goods can be sold again, and why it came back
+        const ans = await returnDialog(sel.dataset.status); if (!ans) { reload(); return; }
+        Object.assign(body, ans);
+      } else if (sel.value === 'cancelled' && !confirm('إلغاء الطلب سيُرجع المخزون ورصيد المحفظة. متابعة؟')) { reload(); return; }
+      try { await api(`/admin/orders/${sel.dataset.status}`, { method: 'PUT', body }); toast('تم تحديث الحالة'); reload(); }
       catch (e) { toast(e.message); reload(); }
     }));
     c.querySelectorAll('[data-view-order]').forEach((b) => b.addEventListener('click', async () => {
@@ -34,6 +64,8 @@
           <tr><td>الموبايل</td><td class="num"><a href="tel:${esc(o.phone)}">${esc(o.phone)}</a> · <a target="_blank" href="https://wa.me/${esc(String(o.phone).replace(/\D/g, '').replace(/^0/, '964'))}">واتساب</a></td></tr>
           <tr><td>العنوان</td><td>${esc(o.city)} — ${esc(o.address)}</td></tr>
           ${o.note ? `<tr><td>ملاحظة</td><td>${esc(o.note)}</td></tr>` : ''}
+          <tr><td>الدفع</td><td>${o.channel === 'pos' ? `🏪 ${esc(PAYN[o.payment_method] || o.payment_method)}` : 'عند الاستلام'}</td></tr>
+          ${o.admin_note ? `<tr><td>ملاحظة الإدارة</td><td style="white-space:pre-line">${esc(o.admin_note)}</td></tr>` : ''}
         </table>
         <div class="row-actions" style="margin-top:12px"><a class="sm-btn primary" target="_blank" rel="noopener" href="${printUrl('order', o.id, 'a4')}">🖨️ طباعة A4</a><a class="sm-btn" target="_blank" rel="noopener" href="${printUrl('order', o.id, '80')}">🧾 طباعة إيصال 80mm</a></div>
         <h3 style="margin:16px 0 8px">المنتجات</h3>

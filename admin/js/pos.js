@@ -37,6 +37,9 @@
     'حفظ': ['Save', 'پاشەکەوت'], 'تم الحفظ': ['Saved', 'پاشەکەوت کرا'], 'ماكو سيمات بهالبحث': ['No SIM cards found', 'هیچ سیمێک نەدۆزرایەوە'], 'بحث': ['Search', 'گەڕان'],
     'من': ['From', 'لە'], 'إلى': ['To', 'بۆ'], 'الكل': ['All', 'هەموو'], 'ربطته': ['Mark registered', 'تۆمارم کرد'], 'تم': ['Done', 'کرا'],
     'البحث يشمل كل التواريخ': ['The search covers every date', 'گەڕان هەموو بەروارەکان دەگرێتەوە'], 'منتجات بدون سعر شراء': ['items without a cost', 'کاڵای بێ نرخی کڕین'],
+    'طريقة الدفع': ['Payment method', 'شێوازی پارەدان'], 'نقداً': ['Cash', 'نەختینە'], 'زين كاش': ['ZainCash', 'زەین کاش'], 'كي كارد': ['Qi Card', 'کی کارد'],
+    'تحويل بنكي': ['Bank transfer', 'گواستنەوەی بانکی'], 'إتمام البيع': ['Complete the sale', 'تەواوکردنی فرۆشتن'], 'حسب طريقة الدفع': ['By payment method', 'بەپێی شێوازی پارەدان'],
+    'الدفع': ['Payment', 'پارەدان'], 'تأكيد البيع بمبلغ': ['Confirm the sale of', 'دڵنیابوونەوە لە فرۆشتن بە بڕی'], 'عن طريق': ['paid by', 'بە'],
     'بيع سريع من قبل': ['Sold before', 'پێشتر فرۆشراوە'], 'عدد الكارتات': ['Number of cards', 'ژمارەی کارتەکان'], 'السيريال': ['Serial', 'سیریاڵ'],
   };
   const L = window.ADMIN_LANG === 'en' ? 0 : window.ADMIN_LANG === 'ku' ? 1 : -1;
@@ -52,6 +55,10 @@
   const ID_TYPES = { national: 'البطاقة الوطنية', passport: 'جواز سفر', residence: 'بطاقة سكن', old_id: 'هوية الأحوال القديمة', other: 'غيرها' };
   const LINE_TYPES = { prepaid: 'مسبق الدفع', postpaid: 'آجل (فاتورة)', data: 'داتا / راوتر' };
   const ICON = { custom: '➕', card: '💳', sim: '📶' };
+  // how the customer paid: the cash drawer only has to match the cash sales
+  const PAY = { cash: ['💵', 'نقداً'], zaincash: ['📱', 'زين كاش'], fib: ['🏦', 'FIB'], fastpay: ['⚡', 'FastPay'], qicard: ['💳', 'كي كارد'], transfer: ['🔁', 'تحويل بنكي'] };
+  const payName = (k) => (PAY[k] ? `${PAY[k][0]} ${t(PAY[k][1])}` : k);
+  let payMethod = 'cash';
   let basket = []; // catalog: {key, id, variant_id, name, label, price, stock, qty} · other: {key, kind, name, label, price, cost, qty, sim}
   let found = [];
   let page = 1;
@@ -325,8 +332,9 @@
         <div class="field"><label>رقم الزبون (اختياري)</label><input class="input num" id="pphone" dir="ltr" inputmode="tel" placeholder="07XXXXXXXXX" value="${esc(keep.phone)}"></div>
         <div class="field"><label>ملاحظة</label><input class="input" id="pnote" maxlength="500" value="${esc(keep.note)}" placeholder="مثلاً IMEI أو ضمان"></div>
       </div>
+      <div class="field" style="margin-top:6px"><label>${t('طريقة الدفع')}</label><div class="pay-chips">${Object.keys(PAY).map((k) => `<button type="button" class="pay-chip${k === payMethod ? ' on' : ''}" data-pay="${k}">${payName(k)}</button>`).join('')}</div></div>
       <div class="pos-total"><div>المجموع: <b class="num" id="psub"></b></div><div>الخصم: <b class="num" id="pd"></b></div><div class="big">الصافي: <b class="num" id="ptot"></b></div></div>
-      <div class="row-actions"><button class="sm-btn primary" id="psell" style="flex:1">✅ إتمام البيع (نقداً)</button><button class="sm-btn" id="pclear">تفريغ</button></div>`;
+      <div class="row-actions"><button class="sm-btn primary" id="psell" style="flex:1">✅ ${t('إتمام البيع')} — ${payName(payMethod)}</button><button class="sm-btn" id="pclear">تفريغ</button></div>`;
     const upd = () => { const tt = totals(); $('#psub').textContent = iqd(tt.sub); $('#pd').textContent = iqd(tt.disc); $('#ptot').textContent = iqd(tt.total); };
     upd();
     $('#pdisc').oninput = upd;
@@ -334,23 +342,24 @@
     box.querySelectorAll('[data-inc]').forEach((b) => b.onclick = () => { const x = basket[b.dataset.inc]; if (x.qty >= room(x)) return toast('ماكو كمية أكثر بالمخزن'); x.qty++; drawBasket(); });
     box.querySelectorAll('[data-dec]').forEach((b) => b.onclick = () => { const x = basket[b.dataset.dec]; if (x.qty > 1) x.qty--; else basket.splice(b.dataset.dec, 1); drawBasket(); });
     box.querySelectorAll('[data-rm]').forEach((b) => b.onclick = () => { basket.splice(b.dataset.rm, 1); drawBasket(); });
-    $('#pclear').onclick = () => { basket = []; drawBasket(); };
+    $('#pclear').onclick = () => { basket = []; payMethod = 'cash'; drawBasket(); };
+    box.querySelectorAll('[data-pay]').forEach((b) => b.onclick = () => { payMethod = b.dataset.pay; drawBasket(); });
     $('#psell').onclick = checkout;
   }
 
   async function checkout() {
     const btn = $('#psell');
     const tt = totals();
-    if (!confirm(`تأكيد البيع بمبلغ ${iqd(tt.total)}؟`)) return;
+    if (!confirm(`${t('تأكيد البيع بمبلغ')} ${iqd(tt.total)} — ${t('عن طريق')} ${payName(payMethod).replace(/^\S+ /, '')}؟`)) return;
     btn.disabled = true;
     try {
       const o = await api('/admin/pos/sale', { method: 'POST', body: {
         items: basket.map((x) => (x.kind
           ? { kind: x.kind, name: x.name, price: x.price, cost: x.cost, qty: x.qty, sim: x.sim || null }
           : { id: x.id, variant_id: x.variant_id, qty: x.qty })),
-        discount: tt.disc, customer_name: $('#pname').value.trim(), phone: $('#pphone').value.trim(), note: $('#pnote').value.trim(),
+        discount: tt.disc, customer_name: $('#pname').value.trim(), phone: $('#pphone').value.trim(), note: $('#pnote').value.trim(), payment: payMethod,
       } });
-      basket = [];
+      basket = []; payMethod = 'cash';
       cfg = null; // quick items just sold show up as one-tap choices next time
       modal('✅ تم البيع', `<p>رقم الفاتورة <b class="num">#${o.id}</b> — الصافي <b class="num">${iqd(o.total)}</b></p>
         <div class="row-actions"><a class="sm-btn primary" target="_blank" href="${printUrl('order', o.id, '80')}">🖨️ طباعة وصل (80mm)</a>
@@ -377,13 +386,15 @@
         <div class="card kpi"><div class="lbl">مجموع الخصومات</div><div class="val num">${fmt(r.sum.discount)} <small>د.ع</small></div></div>
         ${r.sum.profit !== undefined ? `<div class="card kpi"><div class="lbl">${t('الربح')}</div><div class="val num">${fmt(r.sum.profit)} <small>د.ع</small></div>${r.sum.missing_cost ? `<div class="muted" style="font-size:12px">⚠️ ${fmt(r.sum.missing_cost)} ${t('منتجات بدون سعر شراء')}</div>` : ''}</div>` : ''}
       </div>
-      <div class="card panel" id="slist">${r.items.length ? `<table class="t"><thead><tr><th>#</th><th>الوقت</th><th>المنتجات</th>${r.all ? '<th>البائع</th>' : ''}<th>الزبون</th><th>الخصم</th><th>الصافي</th><th></th></tr></thead>${r.items.map((o) => `<tr${o.status === 'cancelled' ? ' style="opacity:.5"' : ''}>
+      ${(r.sum.by_pay || []).length ? `<div class="card panel"><h3>${t('حسب طريقة الدفع')}</h3><div class="pay-sum">${r.sum.by_pay.map((x) => `<div class="pay-row"><span>${payName(x.method)} <small class="muted num">×${fmt(x.n)}</small></span><b class="num">${iqd(x.total)}</b></div>`).join('')}</div></div>` : ''}
+      <div class="card panel" id="slist">${r.items.length ? `<table class="t"><thead><tr><th>#</th><th>الوقت</th><th>المنتجات</th>${r.all ? '<th>البائع</th>' : ''}<th>الزبون</th><th>الخصم</th><th>${t('الدفع')}</th><th>الصافي</th><th></th></tr></thead>${r.items.map((o) => `<tr${o.status === 'cancelled' ? ' style="opacity:.5"' : ''}>
           <td class="num"><b>${o.id}</b></td>
           <td class="num muted">${esc(String(o.created_at || '').slice(0, 16))}</td>
           <td>${(o.items || []).map((it) => `${it.kind && it.kind !== 'product' ? `${ICON[it.kind] || ''} ` : ''}<span data-raw>${esc(it.name)}</span>${it.variant_label ? ` <span class="muted">(${esc(it.variant_label)})</span>` : ''} ×${it.qty}`).join('<br>')}</td>
           ${r.all ? `<td>${esc(o.seller_name || '—')}</td>` : ''}
           <td>${esc(o.customer_name)}${o.phone && o.phone !== '—' ? `<br><span class="num muted">${esc(o.phone)}</span>` : ''}</td>
           <td class="num">${o.discount ? fmt(o.discount) : '—'}</td>
+          <td style="white-space:nowrap">${payName(o.payment_method)}</td>
           <td class="num"><b>${fmt(o.total)}</b>${o.status === 'cancelled' ? '<div class="muted">ملغي</div>' : ''}</td>
           <td><a class="sm-btn" target="_blank" href="${printUrl('order', o.id, '80')}" title="طباعة">🖨️</a></td></tr>`).join('')}</table>` : '<p class="muted">ماكو مبيعات بهالفترة</p>'}</div>`;
     $('#sgo').onclick = () => {

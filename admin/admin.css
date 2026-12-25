@@ -252,3 +252,15 @@ html[dir="ltr"] .adm-side { border-left: 0; }
   .ai-msg { max-width: 100%; }
   .ai-log { max-height: 55vh; }
 }
+
+/* return of a delivered order: two clear choices */
+.ret-opt{display:flex;gap:10px;align-items:flex-start;padding:12px;border:1.5px solid var(--line,#e5e7eb);border-radius:12px;margin:8px 0;cursor:pointer;line-height:1.5}
+.ret-opt:has(input:checked){border-color:var(--brand);background:rgba(240,112,48,.06)}
+.ret-opt input{margin-top:4px;accent-color:var(--brand)}
+
+/* shop till: payment method */
+.pay-chips{display:flex;flex-wrap:wrap;gap:6px}
+.pay-chip{border:1.5px solid var(--line,#e5e7eb);background:#fff;border-radius:999px;padding:8px 12px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;min-height:38px}
+.pay-chip.on{border-color:var(--brand);background:var(--brand);color:#fff}
+.pay-sum{display:grid;gap:6px}
+.pay-row{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:10px;background:var(--bg,#f6f7f9)}
