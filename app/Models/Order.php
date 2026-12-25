@@ -146,7 +146,9 @@ final class Order extends Model
         $phone = ($in['phone'] ?? '') !== '' ? norm_phone($in['phone']) : '';
         if ($phone !== '' && !is_valid_phone($phone)) throw new HttpException(422, 'invalid_input', ['fields' => ['phone']]);
         $discount = max(0, toint($in['discount'] ?? 0));
-        $pay = in_array($in['payment'] ?? 'cash', self::POS_PAY, true) ? $in['payment'] : 'cash';
+        // a till page opened before payment methods existed sends none: that is a cash sale
+        $pay = (string)($in['payment'] ?? 'cash');
+        if (!in_array($pay, self::POS_PAY, true)) $pay = 'cash';
         $order = self::tx(function () use ($staff, $in, $catalog, $extra, $maxQty, $name, $phone, $discount, $pay) {
             [$subtotal, $lines] = $catalog ? self::takeStock($catalog, $maxQty) : [0, []];
             foreach ($extra as $x) $subtotal += $x['price'] * $x['qty'];
